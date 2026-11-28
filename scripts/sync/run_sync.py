@@ -44,6 +44,12 @@ def main():
                     help="跳过结尾的索引/目录重建（供分批追平时避免与 CI 冲突）")
     args = ap.parse_args()
 
+    # 管道/CI 下 stdout 默认块缓冲，进度行会攒批延迟输出；改为按行缓冲
+    sys.stdout.reconfigure(line_buffering=True)
+
+    cap = f"（每源上限 {args.limit} 篇）" if args.limit else "（不限量）"
+    print(f"开始同步，{cap}")
+
     selected = (list(ADAPTERS) if args.sources == "all"
                 else [s.strip() for s in args.sources.split(",") if s.strip()])
     summary = []

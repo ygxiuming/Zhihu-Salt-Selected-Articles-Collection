@@ -86,6 +86,7 @@ class YanxuanwkAdapter(SourceAdapter):
                     continue
                 page_new += 1
                 yield art
+            self.tick(f"列表页 {page} · 条目 {len(entries)} · 本页新增 {page_new}")
             known_run = known_run + 1 if (full_scan_done and page_new == 0) else 0
             if known_run >= EARLY_EXIT_PAGES:
                 print(f"  [{self.name}] 连续 {EARLY_EXIT_PAGES} 页无新增，提前结束")

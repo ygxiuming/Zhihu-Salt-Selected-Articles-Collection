@@ -91,7 +91,9 @@ class YuqueAdapter(SourceAdapter):
         empty = set(progress.get("empty", []))
         print(f"  [{self.name}] 知识库共 {len(entries)} 篇文档"
               f"（历史空文档 {len(empty)}）")
-        for title, url in entries:
+        for i, (title, url) in enumerate(entries, 1):
+            if i % 20 == 0:
+                self.tick(f"目录 {i}/{len(entries)} · 新增 {self.written}")
             if self.already_known(title, url):
                 continue
             slug = url.rsplit("/", 1)[-1]

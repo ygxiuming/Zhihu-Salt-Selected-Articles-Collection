@@ -35,6 +35,8 @@ class ZhbygAdapter(SourceAdapter):
                 print(f"  [{self.name}] 达到本次上限 {self.limit}，停止")
                 break
             self.attempts += 1
+            if self.attempts % 5 == 0:
+                self.tick(f"尝试 ID {nid} · 连续失败 {misses}/{self.MAX_MISSES}")
             art = self.fetch_article(nid)
             if art is None:
                 misses += 1

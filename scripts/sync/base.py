@@ -152,6 +152,12 @@ class SourceAdapter:
         self.written = 0
         self.skipped = 0
         self.failed = 0
+        self._t0 = time.monotonic()
+
+    def tick(self, msg: str) -> None:
+        """打印带源名与用时的进度行（仅反馈，不影响同步逻辑）。"""
+        s = int(time.monotonic() - self._t0)
+        print(f"  [{self.name}] {msg}（用时 {s // 60}:{s % 60:02d}）", flush=True)
 
     def already_known(self, title: str, url: str) -> bool:
         """URL 或标题指纹命中即视为已收录。"""
@@ -191,7 +197,12 @@ class SourceAdapter:
                         self.known_urls.add(art.source_url)
                     self.written += 1
                     saved = True
+                    self.tick(f"新增《{art.title}》")
                 self.after_save(art, saved)
+                done = self.written + self.skipped + self.failed
+                if done % 20 == 0:
+                    self.tick(f"已处理 {done} · 新增 {self.written}"
+                              f" · 跳重 {self.skipped} · 失败 {self.failed}")
             except Exception as exc:  # 单篇失败不阻塞整批
                 self.failed += 1
                 print(f"  [{self.name}] 保存失败 {art.title}: {exc}")

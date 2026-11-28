@@ -39,14 +39,17 @@ class YanshenAdapter(SourceAdapter):
             if r.status_code != 200:
                 break
             tree = etree.HTML(r.content)
-            page_new = 0
+            page_new, page_seen = 0, 0
             for a in tree.xpath("//a[./time and ./div]"):
                 href = (a.get("href") or "").strip()
                 if not href:
                     continue
                 url = self.join(href)
                 title = (a.xpath("./div/text()") or [""])[0].strip()
-                if not title or self.already_known(title, url):
+                if not title:
+                    continue
+                page_seen += 1
+                if self.already_known(title, url):
                     continue
                 art = self.fetch_article(title, url)
                 if art is None:
@@ -56,6 +59,7 @@ class YanshenAdapter(SourceAdapter):
                     continue
                 page_new += 1
                 yield art
+            self.tick(f"归档页 {pages} · 条目 {page_seen} · 本页新增 {page_new}")
             known_run = known_run + 1 if (full_scan_done and page_new == 0) else 0
             if known_run >= EARLY_EXIT_PAGES:
                 print(f"  [{self.name}] 连续 {EARLY_EXIT_PAGES} 页无新增，提前结束")
