@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head>
+    <title>知乎盐选文章收藏 · 订阅清单</title>
+    <dateCreated>Tue, 29 Dec 2026 00:00:00 GMT</dateCreated>
+  </head>
+  <body>
+    <outline text="知乎盐选文章收藏 · 全库统一订阅（全部来源）" title="知乎盐选文章收藏 · 全库统一订阅（全部来源）" type="rss" xmlUrl="https://raw.githubusercontent.com/ygxiuming/Zhihu-Salt-Selected-Articles-Collection/main/feeds/rss.xml"/>
+    <outline text="其他格式（可选）" title="其他格式（可选）">
+      <outline text="知乎盐选文章收藏 · Atom 1.0" title="Atom 1.0" type="rss" xmlUrl="https://raw.githubusercontent.com/ygxiuming/Zhihu-Salt-Selected-Articles-Collection/main/feeds/atom.xml"/>
+      <outline text="知乎盐选文章收藏 · JSON Feed" title="JSON Feed" type="json" xmlUrl="https://raw.githubusercontent.com/ygxiuming/Zhihu-Salt-Selected-Articles-Collection/main/feeds/feed.json"/>
+      <outline text="知乎盐选文章收藏 · 书单 JSON" title="书单 JSON" type="json" xmlUrl="https://raw.githubusercontent.com/ygxiuming/Zhihu-Salt-Selected-Articles-Collection/main/feeds/catalog.json"/>
+      <outline text="知乎盐选文章收藏 · 轻量订阅" title="轻量订阅" type="rss" xmlUrl="https://raw.githubusercontent.com/ygxiuming/Zhihu-Salt-Selected-Articles-Collection/main/feeds/rss-lite.xml"/>
+      <outline text="按来源订阅" title="按来源订阅">
+        <outline text="我不是盐神" title="我不是盐神" type="rss" xmlUrl="https://raw.githubusercontent.com/ygxiuming/Zhihu-Salt-Selected-Articles-Collection/main/feeds/yanshen.xml"/>
+        <outline text="知乎搬运工" title="知乎搬运工" type="rss" xmlUrl="https://raw.githubusercontent.com/ygxiuming/Zhihu-Salt-Selected-Articles-Collection/main/feeds/zhbyg.xml"/>
+        <outline text="盐选文库" title="盐选文库" type="rss" xmlUrl="https://raw.githubusercontent.com/ygxiuming/Zhihu-Salt-Selected-Articles-Collection/main/feeds/yanxuanwk.xml"/>
+        <outline text="语雀盐选库" title="语雀盐选库" type="rss" xmlUrl="https://raw.githubusercontent.com/ygxiuming/Zhihu-Salt-Selected-Articles-Collection/main/feeds/yuque.xml"/>
+        <outline text="盐神居" title="盐神居" type="rss" xmlUrl="https://raw.githubusercontent.com/ygxiuming/Zhihu-Salt-Selected-Articles-Collection/main/feeds/saltsgod.xml"/>
+        <outline text="盐选站" title="盐选站" type="rss" xmlUrl="https://raw.githubusercontent.com/ygxiuming/Zhihu-Salt-Selected-Articles-Collection/main/feeds/yanxuanorg.xml"/>
+      </outline>
+    </outline>
+  </body>
+</opml>

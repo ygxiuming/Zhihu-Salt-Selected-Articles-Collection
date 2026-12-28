@@ -12,5 +12,9 @@ public/
 resources/
 .hugo_build.lock
 
+# 订阅源文件统一放在仓库根目录 feeds/（纳入 Git，通过 raw 直链访问），
+# 不再发布到 Pages；static/feeds/ 为旧版产物，忽略以免误入库
+static/feeds/
+
 # Node
 node_modules/

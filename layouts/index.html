@@ -1,11 +1,49 @@
 {{ define "main" }}
+{{ $rawBase := printf "https://raw.githubusercontent.com/%s/%s/%s/" site.Params.repoOwner site.Params.repoName (site.Params.repoBranch | default "main") }}
+{{ $sources := slice "我不是盐神" "盐选文库" "知乎搬运工" "语雀盐选库" "盐神居" "盐选站" }}
+{{ $descs := dict
+  "我不是盐神" "最老牌盐选站，每日增量同步"
+  "盐选文库" "静态归档库，免登录"
+  "知乎搬运工" "存量 6800+，失联自动续传"
+  "语雀盐选库" "精选全文，已停更归档"
+  "盐神居" "Docusaurus 静态归档，问答精选"
+  "盐选站" "yanxuan.org 归档，近 3 万篇" }}
+{{ $icons := dict
+  "我不是盐神" "🧂" "盐选文库" "📚" "知乎搬运工" "🚚" "语雀盐选库" "🕊️"
+  "盐神居" "🏮" "盐选站" "🔖" }}
+{{ $vars := dict
+  "我不是盐神" "--src-yanshen" "盐选文库" "--src-yanxuanwk"
+  "知乎搬运工" "--src-zhbyg" "语雀盐选库" "--src-yuque"
+  "盐神居" "--src-saltsgod" "盐选站" "--src-yanxuanorg" }}
+{{ $feedSlugs := dict
+  "我不是盐神" "yanshen" "盐选文库" "yanxuanwk"
+  "知乎搬运工" "zhbyg" "语雀盐选库" "yuque"
+  "盐神居" "saltsgod" "盐选站" "yanxuanorg" }}
+
 <section class="hero">
+  <div class="hero-crystals" aria-hidden="true">
+    <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" fill="none">
+      <path d="M120 340 168 250 216 340 168 390Z" stroke="currentColor" stroke-width="1.2"/>
+      <path d="M168 250 168 390M120 340 216 340" stroke="currentColor" stroke-width=".8" opacity=".6"/>
+      <path d="M1010 90 1046 22 1082 90 1046 140Z" stroke="currentColor" stroke-width="1.2"/>
+      <path d="M1046 22 1046 140M1010 90 1082 90" stroke="currentColor" stroke-width=".8" opacity=".6"/>
+      <path d="M905 320 930 276 955 320 930 352Z" stroke="currentColor" stroke-width="1"/>
+      <path d="M930 276 930 352" stroke="currentColor" stroke-width=".7" opacity=".5"/>
+      <circle cx="330" cy="96" r="3" fill="currentColor"/>
+      <circle cx="860" cy="64" r="2" fill="currentColor"/>
+      <circle cx="1120" cy="290" r="2.6" fill="currentColor"/>
+    </svg>
+  </div>
   <div class="container">
     <p class="hero-kicker"><span class="dot"></span>持续更新 · 全文在线阅读</p>
     <h1>知乎盐选文章收藏</h1>
     <p class="hero-sub">收集 · 清洗 · 在线阅读 · 自动同步 —— 一个会自己长大的盐选文章库</p>
     <div class="search-wrap">
-      <div id="search" data-pagefind="{{ "pagefind/pagefind.js" | relURL }}"></div>
+      <div class="hero-search" id="search">
+        <input id="hero-search-input" type="search" autocomplete="off"
+               placeholder="搜索标题或专栏关键词，例如：赘婿、克苏鲁、我的学姐">
+        <div class="search-results" id="search-results" hidden></div>
+      </div>
     </div>
     {{ with site.Data.stats }}
     <div class="hero-stats">
@@ -19,74 +57,149 @@
         <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
           <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/>
         </svg>
-        觉得好用？去 GitHub 点个 Star ⭐
+        去 GitHub 点个 Star
       </a>
+      <a class="btn-sub" href="#subscribe">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+          <circle cx="6.2" cy="17.8" r="2"/><path d="M4 11.2a8.8 8.8 0 0 1 8.8 8.8M4 5.2a14.8 14.8 0 0 1 14.8 14.8"/>
+        </svg>
+        订阅阅读源
+      </a>
+      <a class="btn-ghost" href="#browse">浏览全部文章 ↓</a>
     </div>
   </div>
 </section>
 
-<section class="container">
+<section class="container" id="home-sections">
   <h2 class="sec-title">按来源浏览<span class="sec-hint">跨源自动去重</span></h2>
   <div class="source-grid">
-    {{ $descs := dict
-      "我不是盐神" "最老牌盐选站，每日增量同步"
-      "盐选文库" "静态归档库，免登录"
-      "知乎搬运工" "存量 7000+，失联自动续传"
-      "语雀盐选库" "精选全文，已停更归档" }}
-    {{ $icons := dict
-      "我不是盐神" "🧂" "盐选文库" "📚" "知乎搬运工" "🚚" "语雀盐选库" "🕊️" }}
-    {{ $vars := dict
-      "我不是盐神" "--src-yanshen" "盐选文库" "--src-yanxuanwk"
-      "知乎搬运工" "--src-zhbyg" "语雀盐选库" "--src-yuque" }}
-    {{ range sort site.Sections "Title" }}
-      <a class="card" href="{{ .RelPermalink }}" style="--src: var({{ index $vars .Title }})">
+    {{ range $src := $sources }}
+      <a class="card" href="{{ printf "#/source/%s" $src }}" style="--src: var({{ index $vars $src }})">
         <div class="card-top">
-          <span class="card-icon" aria-hidden="true">{{ index $icons .Title }}</span>
+          <span class="card-icon" aria-hidden="true">{{ index $icons $src }}</span>
           <span class="card-arrow" aria-hidden="true">→</span>
         </div>
-        <h2>{{ .Title }}</h2>
-        <p>{{ index $descs .Title }}</p>
-        <span class="card-count">共 {{ len .Pages }} 篇</span>
+        <h2>{{ $src }}</h2>
+        <p>{{ index $descs $src }}</p>
+        <span class="card-count">共 {{ with site.Data.stats }}{{ index .by_source $src }}{{ else }}0{{ end }} 篇</span>
       </a>
     {{ end }}
   </div>
 </section>
 
+<section class="container" id="subscribe">
+  <h2 class="sec-title">统一订阅源<span class="sec-hint">一个地址，订阅仓库内全部 6 个来源</span></h2>
+  {{ $main := printf "%sfeeds/rss.xml" $rawBase }}
+  <div class="sub-primary">
+    <div class="sub-primary-info">
+      <span class="sub-badge">RSS 2.0 · 全库统一</span>
+      <h3>复制这一个地址即可订阅全部文章</h3>
+      <p>包含本仓库全部 6 个来源共 {{ with site.Data.stats }}{{ .total }}{{ else }}4.8 万+{{ end }} 篇文章，
+        以 <code>&lt;category&gt;</code> 标注来源；随仓库同步自动更新，文件托管在 GitHub 仓库，不占站点体积。
+        填入任意 RSS 阅读器或自定义「壳子」即可。</p>
+    </div>
+    <div class="sub-primary-action">
+      <div class="sub-url"><code>feeds/rss.xml</code><button type="button" class="copy-btn" data-copy="{{ $main }}">复制</button></div>
+      <a class="sub-open" href="{{ $main }}" target="_blank" rel="noopener">打开订阅源 →</a>
+    </div>
+  </div>
+  <details class="sub-more">
+    <summary>其他格式（Atom / JSON Feed / OPML / 书单 JSON / 轻量版 / 按源）</summary>
+    <div class="subscribe-grid">
+      {{ $u := printf "%sfeeds/atom.xml" $rawBase }}
+      <div class="sub-card">
+        <div class="sub-head"><span class="sub-badge">Atom 1.0</span></div>
+        <h3>Atom 订阅</h3>
+        <p>全库统一订阅的 Atom 格式。</p>
+        <div class="sub-url"><code>feeds/atom.xml</code><button type="button" class="copy-btn" data-copy="{{ $u }}">复制</button></div>
+        <a class="sub-open" href="{{ $u }}" target="_blank" rel="noopener">打开订阅源 →</a>
+      </div>
+      {{ $u = printf "%sfeeds/feed.json" $rawBase }}
+      <div class="sub-card">
+        <div class="sub-head"><span class="sub-badge">JSON Feed 1.1</span></div>
+        <h3>JSON 订阅</h3>
+        <p>全库统一订阅的 JSON Feed 格式。</p>
+        <div class="sub-url"><code>feeds/feed.json</code><button type="button" class="copy-btn" data-copy="{{ $u }}">复制</button></div>
+        <a class="sub-open" href="{{ $u }}" target="_blank" rel="noopener">打开订阅源 →</a>
+      </div>
+      {{ $u = printf "%sfeeds/subscriptions.opml" $rawBase }}
+      <div class="sub-card">
+        <div class="sub-head"><span class="sub-badge">OPML</span></div>
+        <h3>订阅清单</h3>
+        <p>统一订阅源及全部可选格式的地址列表。</p>
+        <div class="sub-url"><code>feeds/subscriptions.opml</code><button type="button" class="copy-btn" data-copy="{{ $u }}">复制</button></div>
+        <a class="sub-open" href="{{ $u }}" target="_blank" rel="noopener">打开订阅清单 →</a>
+      </div>
+      {{ $u = printf "%sfeeds/catalog.json" $rawBase }}
+      <div class="sub-card">
+        <div class="sub-head"><span class="sub-badge">书单 JSON</span></div>
+        <h3>自定义壳子</h3>
+        <p>标题 + 在线阅读链接 + GitHub raw 全文直链，方便书源解析。</p>
+        <div class="sub-url"><code>feeds/catalog.json</code><button type="button" class="copy-btn" data-copy="{{ $u }}">复制</button></div>
+        <a class="sub-open" href="{{ $u }}" target="_blank" rel="noopener">打开书单 →</a>
+      </div>
+      {{ $u = printf "%sfeeds/rss-lite.xml" $rawBase }}
+      <div class="sub-card">
+        <div class="sub-head"><span class="sub-badge">RSS · 轻量</span></div>
+        <h3>仅前 100 篇/源</h3>
+        <p>约 445KB，只在阅读器拉不动全量时使用。</p>
+        <div class="sub-url"><code>feeds/rss-lite.xml</code><button type="button" class="copy-btn" data-copy="{{ $u }}">复制</button></div>
+        <a class="sub-open" href="{{ $u }}" target="_blank" rel="noopener">打开订阅源 →</a>
+      </div>
+    </div>
+    <div class="source-feeds">
+      <span class="source-feeds-label">如需按来源单独订阅：</span>
+      {{ range $sources }}
+        <a class="feed-tag" href="{{ printf "%sfeeds/%s.xml" $rawBase (index $feedSlugs .) }}"
+           target="_blank" rel="noopener" title="订阅 {{ . }} RSS">{{ . }}</a>
+      {{ end }}
+    </div>
+  </details>
+</section>
+
 <section class="container">
   <h2 class="sec-title" id="browse">全部文章<span class="sec-hint">标题即时筛选 · 拼音首字母分组</span></h2>
   <div id="browser"
-       data-index="{{ "data/articles_index.json" | relURL }}"
-       data-base="{{ (urls.Parse site.BaseURL).Path }}"
+       data-index="{{ printf "%sdata/articles_index.json" $rawBase }}"
+       data-raw="{{ $rawBase }}"
        data-repo-url="{{ site.Params.github }}"></div>
-  <noscript><div class="read-error">筛选浏览需启用 JavaScript，可先从上方各来源进入，或前往
+  <noscript><div class="read-error">筛选与阅读需启用 JavaScript，也可直接前往
     <a class="btn" href="{{ site.Params.github }}" target="_blank" rel="noopener">GitHub 仓库目录</a>。</div></noscript>
 </section>
+
+<section class="container" id="reader" hidden></section>
 
 <section class="container">
   <h2 class="sec-title">关于本站</h2>
   <div class="about-grid">
     <div class="about-card"><b>📖 怎么阅读</b>
-      本站是 <a href="{{ site.Params.github }}" target="_blank" rel="noopener">GitHub 仓库</a> 的在线阅读版。
-      每页内置文章开头，全文在打开时从 GitHub 直链加载（jsDelivr 备用线路），
-      支持〈标题 + 正文开头 1500 字〉全文搜索与夜间模式。</div>
+      本站是 <a href="{{ site.Params.github }}" target="_blank" rel="noopener">GitHub 仓库</a> 的极简在线阅读版。
+      网页本身只有首页一个 HTML，文章索引与全文都从 GitHub raw 直链按需加载，
+      支持标题/专栏即时搜索、夜间模式与字号调节。</div>
     <div class="about-card"><b>🔄 同步机制</b>
       GitHub Actions 手动触发增量抓取（Actions → 同步源站 → Run workflow），
-      新文章抓取后自动构建上线；每月 1 号发布全量 ZIP 快照到 Releases。</div>
+      新文章抓取后自动更新索引与订阅文件；每月 1 号发布全量 ZIP 快照到 Releases。</div>
     <div class="about-card"><b>🧱 数据结构</b>
-      Pages 只存放轻量索引页与搜索索引，正文按需拉取——站点体积不随文章数线性膨胀。
+      正文 Markdown、元数据索引 <code>data/articles_index.json</code> 与全部订阅文件
+      <code>feeds/</code> 都留在仓库并通过 raw 直链访问；Pages 只发布站壳，体积不随文章数膨胀。
       也可在仓库内按拼音首字母浏览 <code>目录-*.md</code>。</div>
+    <div class="about-card"><b>⚖️ 版权与删除</b>
+      本站为个人非商业收藏，内容版权归原作者及知乎所有，不提供下载牟利渠道，
+      建议通过知乎盐选官方渠道支持正版。权利人可通过
+      <a href="{{ site.Params.github }}/issues" target="_blank" rel="noopener">GitHub Issues</a>
+      联系删除，核实后 24 小时内处理。</div>
   </div>
 </section>
 
-<link rel="stylesheet" href="{{ "pagefind/pagefind-ui.css" | relURL }}">
-<script src="{{ "pagefind/pagefind-ui.js" | relURL }}"></script>
-<script>
-  new PagefindUI({
-    element: "#search",
-    baseUrl: {{ (urls.Parse site.BaseURL).Path }},
-    showImages: false,
-    showSubResults: true,
-    translations: { placeholder: "搜索标题或正文开头，例如：赘婿、克苏鲁、我的学姐" }
-  });
-</script>
+<div class="fabs" id="fabs">
+  <div class="fab-group" role="group" aria-label="字号调节">
+    <button type="button" id="font-plus" title="增大字号">A＋</button>
+    <button type="button" id="font-reset" title="恢复字号">A</button>
+    <button type="button" id="font-minus" title="减小字号">A－</button>
+  </div>
+  <button type="button" class="fab" id="back-top" title="回到顶部" aria-label="回到顶部">↑</button>
+</div>
+
+{{ $marked := resources.Get "vendor/marked.min.js" | fingerprint }}
+<script src="{{ $marked.RelPermalink }}" defer></script>
 {{ end }}

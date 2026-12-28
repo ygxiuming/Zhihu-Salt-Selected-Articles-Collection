@@ -6,9 +6,12 @@
   uv run python scripts/sync/run_sync.py [--sources yanshen,zhbyg] [--limit 800]
 
 环境变量：
-  SYNC_RATE              每次请求最小间隔秒数（默认 1.0，对源站友好）
-  SYNC_ENABLE_YUQUE      1 启用语雀盐选库（实验性，默认关）
-  GITHUB_STEP_SUMMARY    存在时写入 Actions Summary
+  SYNC_RATE                每次请求最小间隔秒数（默认 1.0，对源站友好）
+  SYNC_ENABLE_YUQUE        1 启用语雀盐选库（实验性，默认关）
+  SYNC_ENABLE_YANXUANORG   1 启用盐选站 yanxuan.org（4 万+ 篇归档，默认关；
+                            站点要求 24 小时内删除，启用前请阅读 README 版权声明）
+  SYNC_WORKERS            盐选站并发预取路数（默认 1，大批量追平可设 6~8）
+  GITHUB_STEP_SUMMARY      存在时写入 Actions Summary
 """
 import argparse
 import os
@@ -24,12 +27,16 @@ from sources.yanshen import YanshenAdapter  # noqa: E402
 from sources.zhbyg import ZhbygAdapter  # noqa: E402
 from sources.yanxuanwk import YanxuanwkAdapter  # noqa: E402
 from sources.yuque import YuqueAdapter  # noqa: E402
+from sources.saltsgod import SaltsgodAdapter  # noqa: E402
+from sources.yanxuanorg import YanxuanorgAdapter  # noqa: E402
 
 ADAPTERS = {
     "yanshen": YanshenAdapter,
     "zhbyg": ZhbygAdapter,
     "yanxuanwk": YanxuanwkAdapter,
     "yuque": YuqueAdapter,
+    "saltsgod": SaltsgodAdapter,
+    "yanxuanorg": YanxuanorgAdapter,
 }
 
 

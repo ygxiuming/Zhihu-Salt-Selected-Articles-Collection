@@ -1,13 +1,12 @@
-# Hugo 站点配置：知乎盐选文章收藏
-# 文章目录通过 module mounts 挂载为 content，仓库根目录保持原浏览结构不变
-# 文章页只内建开头 1500 字摘要（索引卡片），全文由前端从 GitHub raw 按需拉取，
-# Pages 发布体积不随正文增长（详见 docs/存储与扩容预案.md）
+# Hugo 站点配置：知乎盐选文章收藏（极简站壳）
+# 正文、元数据索引与订阅文件全部留在 GitHub 仓库，通过 raw 直链按需读取；
+# Pages 只发布一个首页 HTML + 静态资源，体积不随文章数增长（详见 docs/存储与扩容预案.md）
 baseURL = 'https://ygxiuming.github.io/Zhihu-Salt-Selected-Articles-Collection/'
 languageCode = 'zh-cn'
 defaultContentLanguage = 'zh-cn'
 title = '知乎盐选文章收藏'
 
-disableKinds = ['taxonomy', 'term', 'RSS', 'sitemap', 'robotsTXT']
+disableKinds = ['page', 'section', 'taxonomy', 'term', 'RSS', 'sitemap', 'robotsTXT']
 # 目录-*.md 是给 GitHub 仓库浏览用的索引，不进入站点
 ignoreFiles = ['目录-']
 pluralizeListTitles = false
@@ -19,25 +18,13 @@ pluralizeListTitles = false
     codeFences = false
 
 [params]
-  description = '知乎盐选文章收集与在线阅读，数据来自「我不是盐神」「知乎搬运工」「盐选文库」「语雀盐选库」，仅供个人收藏阅读'
+  description = '知乎盐选文章收集与在线阅读，数据来自「我不是盐神」「知乎搬运工」「盐选文库」「语雀盐选库」「盐神居」「盐选站」，仅供个人收藏阅读，版权归原作者与知乎所有'
   github = 'https://github.com/ygxiuming/Zhihu-Salt-Selected-Articles-Collection'
   repoOwner = 'ygxiuming'
   repoName = 'Zhihu-Salt-Selected-Articles-Collection'
   repoBranch = 'main'
 
 [module]
-  [[module.mounts]]
-    source = '我不是盐神'
-    target = 'content/我不是盐神'
-  [[module.mounts]]
-    source = '知乎搬运工'
-    target = 'content/知乎搬运工'
-  [[module.mounts]]
-    source = '盐选文库'
-    target = 'content/盐选文库'
-  [[module.mounts]]
-    source = '语雀盐选库'
-    target = 'content/语雀盐选库'
   [[module.mounts]]
     source = 'static'
     target = 'static'
@@ -48,7 +35,3 @@ pluralizeListTitles = false
   [[module.mounts]]
     source = 'layouts'
     target = 'layouts'
-  # 文章元数据索引发布为静态资源，供前端「全部文章」即时筛选浏览
-  [[module.mounts]]
-    source = 'data/articles_index.json'
-    target = 'static/data/articles_index.json'

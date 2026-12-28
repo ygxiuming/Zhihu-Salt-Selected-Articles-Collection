@@ -1,5 +1,5 @@
 <header class="site-header">
-  <div class="container header-inner{{ if ne .Kind "page" }} has-nav{{ end }}">
+  <div class="container header-inner has-nav">
     <a class="brand" href="{{ site.BaseURL | relLangURL }}" aria-label="返回首页">
       <svg width="26" height="26" viewBox="0 0 64 64" aria-hidden="true">
         <defs>
@@ -14,29 +14,28 @@
       </svg>
       <span>盐选收藏</span>
     </a>
-    {{ if eq .Kind "page" }}
-      <nav class="crumb" aria-label="面包屑">
-        {{ with .Parent }}<a href="{{ .RelPermalink }}">{{ .Title }}</a><span class="crumb-sep">/</span>{{ end }}
-        <span class="crumb-here">{{ .Title }}</span>
-      </nav>
-    {{ else }}
-      <nav class="nav-links" aria-label="主导航">
-        {{ range sort site.Sections "Title" }}<a href="{{ .RelPermalink }}">{{ .Title }}</a>{{ end }}
-        <a class="nav-star" href="{{ site.Params.github }}" target="_blank" rel="noopener" title="去 GitHub 点个 Star">★ Star</a>
-      </nav>
-    {{ end }}
+    <nav class="nav-links" aria-label="主导航">
+      <a class="nav-sub" href="{{ site.BaseURL | relLangURL }}#subscribe" title="订阅阅读源">订阅</a>
+      {{ range slice "我不是盐神" "盐选文库" "知乎搬运工" "语雀盐选库" "盐神居" "盐选站" }}
+        <a href="{{ printf "#/source/%s" . }}">{{ . }}</a>
+      {{ end }}
+      <a class="nav-star" href="{{ site.Params.github }}" target="_blank" rel="noopener" title="去 GitHub 点个 Star">★ Star</a>
+    </nav>
     <div class="header-actions">
       <button id="theme-toggle" class="icon-btn" title="切换深浅主题" aria-label="切换深浅主题">◐</button>
       <button id="nav-toggle" class="icon-btn" title="菜单" aria-label="打开菜单">☰</button>
     </div>
   </div>
-  {{ if eq .Kind "page" }}<div class="progress" id="read-progress"></div>{{ end }}
+  <div class="progress" id="read-progress"></div>
 </header>
 <div class="drawer-backdrop" id="drawer-backdrop"></div>
 <aside class="drawer" id="drawer" aria-label="移动端导航">
   <div class="drawer-label">来源</div>
-  {{ range sort site.Sections "Title" }}<a href="{{ .RelPermalink }}">{{ .Title }}</a>{{ end }}
+  {{ range slice "我不是盐神" "盐选文库" "知乎搬运工" "语雀盐选库" "盐神居" "盐选站" }}
+    <a href="{{ printf "#/source/%s" . }}">{{ . }}</a>
+  {{ end }}
   <div class="drawer-label">更多</div>
   <a href="{{ site.BaseURL | relLangURL }}#search">全文搜索</a>
+  <a href="{{ site.BaseURL | relLangURL }}#subscribe">订阅阅读源（RSS / OPML / JSON）</a>
   <a href="{{ site.Params.github }}" target="_blank" rel="noopener">GitHub 仓库</a>
 </aside>

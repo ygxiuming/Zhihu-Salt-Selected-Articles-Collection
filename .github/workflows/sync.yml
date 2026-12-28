@@ -1,12 +1,13 @@
 name: 同步源站
 
 # 定时同步已关闭（改为手动）：Actions 页面 → 同步源站 → Run workflow
-# 可选 sources（yanshen,zhbyg,yanxuanwk,yuque 或 all）与 limit（每源上限）
+# 可选 sources（yanshen,zhbyg,yanxuanwk,yuque,saltsgod,yanxuanorg 或 all）与 limit（每源上限）
+# 注意：yanxuanorg（4 万+ 篇归档）默认关闭，需设置仓库变量 SYNC_ENABLE_YANXUANORG=1 才抓取
 on:
   workflow_dispatch:
     inputs:
       sources:
-        description: "要同步的源（逗号分隔：yanshen,zhbyg,yanxuanwk,yuque 或 all）"
+        description: "要同步的源（逗号分隔：yanshen,zhbyg,yanxuanwk,yuque,saltsgod,yanxuanorg 或 all）"
         default: "all"
       limit:
         description: "每个源本次最多抓取篇数（0=不限，首跑追平约 7000 篇）"
@@ -44,6 +45,7 @@ jobs:
           SYNC_RATE: "1.0"
           SYNC_LIMIT: ${{ inputs.limit || '800' }}
           YUQUE_COOKIE: ${{ secrets.YUQUE_COOKIE }}
+          SYNC_ENABLE_YANXUANORG: ${{ vars.SYNC_ENABLE_YANXUANORG || '' }}
         run: |
           python scripts/sync/run_sync.py \
             --sources "${{ inputs.sources || 'all' }}" \
@@ -65,8 +67,11 @@ jobs:
             知乎搬运工
             盐选文库
             语雀盐选库
+            盐神居
+            盐选站
             目录.md
             data
+            feeds
 
       - name: 提交并推送
         id: commit

@@ -1,24 +1,19 @@
 name: 构建部署站点
 
-# 触发方式：手动 / push（源文件变更）/ 被 sync.yml 复用（同步有新增后
-# 直接调用，GITHUB_TOKEN 无法 dispatch 其他 workflow，reusable 调用不受限）
+# 触发方式：手动 / push（站壳变更）/ 被 sync.yml 复用（同步有新增后直接调用）
+# 正文、元数据索引、订阅文件全部留在仓库，通过 raw 直链访问；
+# Pages 只构建一个极简首页，体积恒定（约百 KB）。
 on:
   workflow_dispatch:
   workflow_call:
   push:
     branches: [main]
     paths:
-      - "我不是盐神/**"
-      - "知乎搬运工/**"
-      - "盐选文库/**"
-      - "语雀盐选库/**"
       - "layouts/**"
       - "static/**"
-      - "data/articles_index.json"
       - "data/stats.json"
       - "hugo.toml"
       - "scripts/verify_site.py"
-      - "scripts/repair_site.py"
 
 permissions:
   contents: read
@@ -33,8 +28,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      # 显式检出 main 顶端：workflow_call/workflow_run 携带的 SHA 是
-      # 同步开始时的 commit，会漏掉同步期间新推送的文章
+      # 显式检出 main 顶端，避免 workflow_call 落到同步开始时的旧 SHA
       - uses: actions/checkout@v4
         with:
           ref: main
@@ -44,25 +38,12 @@ jobs:
           hugo-version: "0.154.5"
           extended: true
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
-      - name: 构建 Hugo 站点（校验产物，坏页跨构建交叉修复）
+      - name: 构建 Hugo 站壳（单页）
         run: |
           hugo --minify --gc
-          for i in 2 3; do
-            if python3 scripts/verify_site.py public; then exit 0; fi
-            echo "::warning::存在坏页，用第 $i 次构建交叉修复…"
-            hugo --minify --gc -d "public-$i"
-            python3 scripts/repair_site.py public "public-$i" || true
-          done
           python3 scripts/verify_site.py public
 
-      - name: 生成 Pagefind 全文搜索索引（内置中日韩分词）
-        run: npx -y pagefind@1.5.2 --site public
-
-      - name: 检查发布体积（Pages 上限 1GB）
+      - name: 检查发布体积
         run: du -sh public
 
       - uses: actions/upload-pages-artifact@v3

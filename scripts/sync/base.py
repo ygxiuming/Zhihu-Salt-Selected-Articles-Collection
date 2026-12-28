@@ -20,7 +20,8 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from catalog import (REPO, plain_name, rebuild_index, safe_dir, write_catalog,
                      write_index)
-from cleanlib import build_markdown, hugo_slug, norm_title, normalize_filename
+from cleanlib import (build_markdown, clean_title, hugo_slug, norm_title,
+                      normalize_filename)
 
 PROGRESS_DIR = safe_dir("data") / "progress"
 RATE_SECONDS = float(os.environ.get("SYNC_RATE", "1.0") or "1.0")
@@ -36,6 +37,11 @@ class Article:
     paragraphs: list = field(default_factory=list)
     column: str = ""
     date: str = ""
+
+    def __post_init__(self):
+        # 源站标题常自带列表序号/排版残留，统一在此清洗，
+        # 保证去重指纹、文件名与 front matter 都使用真实标题
+        self.title = clean_title(self.title, self.source, self.source_url)
 
 
 def session() -> requests.Session:
@@ -235,6 +241,11 @@ def finalize(summary: list) -> str:
     articles = rebuild_index()
     write_index(articles)
     write_catalog(articles)
+    try:
+        from build_feeds import build_all  # 延迟导入，避免与 catalog 循环引用
+        build_all()
+    except Exception as exc:
+        print(f"  [feeds] 订阅源生成失败（不影响同步）: {exc}")
     lines = ["## 同步结果", "", "| 来源 | 状态 | 新增 | 跳重 | 失败 |",
              "|---|---|---|---|---|"]
     for row in summary:

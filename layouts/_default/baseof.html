@@ -3,7 +3,7 @@
 {{- partial "head.html" . -}}
 <body>
   {{- partial "header.html" . -}}
-  <main class="container" {{ if ne .Kind "page" }}data-pagefind-ignore{{ end }}>
+  <main class="container">
     {{ block "main" . }}{{ end }}
   </main>
   {{- partial "footer.html" . -}}

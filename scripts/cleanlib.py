@@ -8,6 +8,7 @@
 import json
 import re
 import unicodedata
+from urllib.parse import unquote, urlparse
 
 # ---------------------------------------------------------------- 常量与正则
 
@@ -21,7 +22,8 @@ HTML_TAG_RE = re.compile(r"</?[A-Za-z][^>]{0,160}>")
 HTML_HINT_RE = re.compile(r"class=|<div|<span|<p[ >]|<a |<br", re.I)
 # 零宽字符（源站排版残留）
 ZERO_WIDTH_RE = re.compile(r"[\u200b\u200c\u200d\ufeff]")
-SOURCES = ("我不是盐神", "知乎搬运工", "盐选文库", "语雀盐选库")
+SOURCES = ("我不是盐神", "知乎搬运工", "盐选文库", "语雀盐选库",
+           "盐神居", "盐选站")
 
 
 def normalize_filename(stem: str) -> str:
@@ -36,8 +38,93 @@ def normalize_filename(stem: str) -> str:
     for ch in '\\/:*?"<>|\n\r\t':
         stem = stem.replace(ch, " ")
     stem = stem.replace("(", "（").replace(")", "）")
-    stem = re.sub(r"\s{2,}", " ", stem).strip().rstrip(".")
+    stem = re.sub(r"\s{2,}", " ", stem).strip().rstrip(".").strip()
     return stem
+
+
+# ---------------------------------------------------------------- 标题清洗
+
+# 源站列表序号残留：01. / 1. / 2.如何… / 01. 闪落女孩 等。
+# 只剥一次「数字 + 点」，随后单独剥掉 1. . 之类粘连的孤立点号，
+# 以免把真实标题里的「375. 路公交车」「37. 度的夏天」误当序号剥掉。
+_LEAD_NUM_DOT_RE = re.compile(r"^\d{1,3}\s*[.．、]\s*")
+_LEAD_NOISE_DOTS_RE = re.compile(r"^[.．·・]+\s*")
+# 序号与标题直接粘连（10一米爱情线、094以…、517怎么…、633 2022年…）
+_LEAD_NUM_GLUED_RE = re.compile(r"^(\d{1,3})([ \t\u3000]+)?(.*)$", re.S)
+# 数字后紧跟这些量词/单位时，数字属于标题正文而非源站序号
+_NUM_UNIT_CHARS = frozenset("年月日岁个月日次度元角分%％Kk号名位条个")
+# 这三个源站存在「序号直接粘连标题」的历史数据
+_GLUED_NUM_SOURCES = frozenset(("我不是盐神", "盐选文库", "盐选站"))
+
+
+_SLUG_SERIAL_RE = re.compile(r"^(\d{1,3})-?")
+_SECTION_NUM_RE = re.compile(r"^[\s]*-\s*\d")
+
+
+def _url_slug_serial(source_url: str):
+    """从文章 URL 末段提取源站序号及后续标题片段：('01', '满分男人')。"""
+    path = urlparse(str(source_url or "")).path.rstrip("/")
+    slug = unquote(path.rsplit("/", 1)[-1]) if path else ""
+    m = _SLUG_SERIAL_RE.match(slug)
+    return (m.group(1), slug[m.end():]) if m else ("", slug)
+
+
+def clean_title(title: str, source: str = "", source_url: str = "") -> str:
+    """剥离源站列表序号与排版残留，还原真实文章标题。
+
+    处理对象：
+    - 前导序号与点号：01. / 1. / 1. . / 2.如何… /
+      4.  375.  路公交车…（仅剥外层 4.，保留 375.）
+    - 序号直接粘连正文：10一米爱情线、094以…、517怎么…、633 2022年…
+      （仅限已知存在该形态的源；数字后接年/岁/个/次/度等
+      量词时保留，以免误伤「42度甜心」「100年以来…」）
+    - 盐选站：以 source_url 末段序号为准精确剥离，可正确处理
+      「01「满分」男人」「01年年不忘」「5分尸的艺术」这类标点/量词粘连，
+      同时不会误伤「00后整顿职场实录」「1.1 未来预警」「199 管理类联考」
+      「039号人蛇」等本身以数字开头的真实标题
+    - 爬虫残留的结尾 .md、开头孤立点号、换行与零宽字符
+
+    保留【天涯神贴】【已完结】等内容标签及问答标题本身的数字。
+    """
+    t = ZERO_WIDTH_RE.sub("", unicodedata.normalize("NFC", str(title or "")))
+    t = re.sub(r"[\r\n\t]+", " ", t)
+    t = re.sub(r"\s{2,}", " ", t).strip()
+    t = re.sub(r"\.md$", "", t, flags=re.I).strip()
+
+    # 盐选站：URL 末段形如 <序号>[-<标题>]，用序号做精确对齐
+    if source == "盐选站" and source_url:
+        num, rest_slug = _url_slug_serial(source_url)
+        if num and t.startswith(num):
+            rest = t[len(num):]
+            stripped = rest.lstrip(" \t\u3000-—.、:：·")
+            # 章节号（1-1 / 1-2）是标题本身的一部分，不剥
+            if (stripped and not _SECTION_NUM_RE.match(rest)
+                    and norm_title(rest) == norm_title(rest_slug)):
+                t = stripped
+        return re.sub(r"\s{2,}", " ", t).strip()
+
+    # 1) 数字 + 点号（含「1. .」这种双重编号；只剥一层数字）
+    t = _LEAD_NUM_DOT_RE.sub("", t, count=1)
+    # 2) 残留的孤立点号（「.女儿的家庭保卫战」「.有没有…」）
+    t = _LEAD_NOISE_DOTS_RE.sub("", t)
+
+    # 3) 序号与标题直接粘连（盐神 / 盐选文库历史数据）
+    if source in _GLUED_NUM_SOURCES:
+        m = _LEAD_NUM_GLUED_RE.match(t)
+        if m:
+            rest = m.group(3)
+            sep = m.group(2)
+            # 有空格：只要不是「18 岁女孩」这类数量表达，即视为序号
+            # 无空格：必须紧跟正文字符而非数字/标点/量词
+            if sep:
+                if rest and rest[0] not in _NUM_UNIT_CHARS:
+                    t = rest.lstrip()
+            elif rest and not rest[0].isdigit() and not rest[0].isspace() \
+                    and not unicodedata.category(rest[0]).startswith(("P", "S")) \
+                    and rest[0] not in _NUM_UNIT_CHARS:
+                t = rest
+
+    return re.sub(r"\s{2,}", " ", t).strip()
 
 
 def escape_link_text(title: str) -> str:
@@ -173,8 +260,9 @@ def parse_article(text: str, source: str, fallback_title: str) -> dict:
                     column = val
         else:
             body_start = len(lines)
-        return {"title": title or fallback_title, "source_url": url,
-                "column": column, "body_lines": lines[body_start:]}
+        return {"title": clean_title(title or fallback_title, source, url),
+                "source_url": url, "column": column,
+                "body_lines": lines[body_start:]}
 
     body_start = 1
     if lines and lines[0].startswith("# "):
@@ -204,7 +292,8 @@ def parse_article(text: str, source: str, fallback_title: str) -> dict:
             url = m.group(1).strip()
     if title is None:
         title = fallback_title
-    return {"title": title, "source_url": url, "column": column,
+    return {"title": clean_title(title, source, url), "source_url": url,
+            "column": column,
             "body_lines": lines[body_start:] if body_start < len(lines) else []}
 
 

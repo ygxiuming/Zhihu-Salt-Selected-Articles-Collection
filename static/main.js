@@ -1,14 +1,24 @@
-/* 盐选收藏 · 交互层（零依赖，配合 style.css 设计系统）
+/* 盐选收藏 · 极简站壳交互层（零外部依赖，配合 style.css）
    - 主题/字号持久化、移动端抽屉、阅读进度、返回顶部
-   - 文章页：从 GitHub raw 直链按需拉取全文并渲染（jsDelivr 备用线路）
-   - 浏览区：标题即时筛选 + 拼音首字母分组（数据来自 articles_index.json）
-   - Pagefind 搜索兜底（中文分词不对齐时给简化关键词建议）
+   - 索引与全文全部从 GitHub raw 按需加载（jsDelivr 备用线路）
+   - 首页标题/专栏即时搜索 + 按来源筛选 + 拼音首字母分组
+   - 单页阅读器：hash 路由 #/read/<仓库路径>，marked 渲染正文
+   - 订阅地址一键复制
    */
 (function () {
   "use strict";
 
   var $ = function (s, el) { return (el || document).querySelector(s); };
   var $$ = function (s, el) { return [].slice.call((el || document).querySelectorAll(s)); };
+  var esc = function (s) {
+    return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+    });
+  };
+  var encodePath = function (p) {
+    return String(p || "").split("/").map(encodeURIComponent).join("/");
+  };
+  var SITE_PREFIX = location.pathname + location.search;
 
   /* ---------- 主题 ---------- */
   var themeBtn = $("#theme-toggle");
@@ -83,115 +93,176 @@
     requestAnimationFrame(tick);
   });
 
-  /* ---------- 文章页：GitHub 直链按需全文 ----------
-     页面只内建开头 1500 字摘要（同时是 Pagefind 索引窗口），
-     全文在阅读时从 raw.githubusercontent.com 拉取，jsDelivr 兜底。 */
-  var reader = $("#full-reader");
-  if (reader && window.marked) {
-    var mdPath = reader.dataset.md;           // 仓库内相对路径，如 我不是盐神/xxx.md
-    var owner = reader.dataset.owner, repo = reader.dataset.repo, branch = reader.dataset.branch;
-    var encoded = mdPath.split("/").map(encodeURIComponent).join("/");
-    var sources = [
-      "https://raw.githubusercontent.com/" + owner + "/" + repo + "/" + branch + "/" + encoded,
-      "https://cdn.jsdelivr.net/gh/" + owner + "/" + repo + "@" + branch + "/" + encoded
-    ];
-    var blobUrl = "https://github.com/" + owner + "/" + repo + "/blob/" + branch + "/" + encoded;
+  /* ---------- 订阅地址一键复制 ---------- */
+  function fallbackCopy(text) {
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    return ok;
+  }
+  $$(".copy-btn[data-copy]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var url = btn.dataset.copy || "";
+      var prev = btn.textContent;
+      function feedback(text, cls) {
+        btn.textContent = text;
+        if (cls) btn.classList.add(cls);
+        window.setTimeout(function () {
+          btn.textContent = prev;
+          btn.classList.remove("copied");
+        }, 1800);
+      }
+      function done() { feedback("已复制", "copied"); }
+      function fail() { feedback("请手动复制", ""); }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(done, function () {
+          fallbackCopy(url) ? done() : fail();
+        });
+      } else {
+        fallbackCopy(url) ? done() : fail();
+      }
+    });
+  });
 
-    var loading = document.createElement("div");
-    loading.className = "read-loading";
-    loading.innerHTML = '<span class="spinner"></span>正在从 GitHub 拉取全文…';
-    reader.appendChild(loading);
-
-    function renderFail(first) {
-      loading.remove();
-      var err = document.createElement("div");
-      err.className = "read-error";
-      err.innerHTML = (first ? "全文拉取失败（两条线路均未成功），先看上面的开头部分。" : "") +
-        '<button type="button" id="read-retry">重试</button>' +
-        '<a class="btn" href="' + blobUrl + '" target="_blank" rel="noopener">在 GitHub 查看</a>';
-      reader.appendChild(err);
-      var rb = $("#read-retry");
-      if (rb) rb.addEventListener("click", function () { err.remove(); load(0); });
+  /* ---------- 索引加载：raw 主线路 + jsDelivr 兜底 ---------- */
+  var browser = $("#browser");
+  var rawBase = (browser && browser.dataset.raw) || "";
+  var repoUrl = (browser && browser.dataset.repoUrl) || "#";
+  var indexPromise = null;
+  function loadIndex() {
+    if (indexPromise) return indexPromise;
+    var url = (browser && browser.dataset.index) || "";
+    var owner = "", repo = "", branch = "main";
+    var m = rawBase.match(/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([^/]+)\//);
+    if (m) { owner = m[1]; repo = m[2]; branch = m[3]; }
+    var alt = owner ? "https://cdn.jsdelivr.net/gh/" + owner + "/" + repo +
+      "@" + branch + "/data/articles_index.json" : "";
+    var urls = alt ? [url, alt] : [url];
+    function tryLoad(i) {
+      if (i >= urls.length) return Promise.reject(new Error("index failed"));
+      return fetch(urls[i], { mode: "cors" }).then(function (r) {
+        if (!r.ok) throw new Error(r.status);
+        return r.json();
+      }).catch(function () { return tryLoad(i + 1); });
     }
+    indexPromise = tryLoad(0);
+    return indexPromise;
+  }
 
-    function load(i) {
-      if (i >= sources.length) { renderFail(true); return; }
-      loading.style.display = "";
-      fetch(sources[i], { mode: "cors" })
-        .then(function (r) {
-          if (!r.ok) throw new Error(r.status);
-          return r.text();
-        })
-        .then(function (text) {
-          // 去掉 front matter，防止渲染成正文
-          text = text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "");
-          // 防御性转义游离的标签（源文件本身经清洗，理论上不含 HTML）
-          text = text.replace(/<(?=[a-zA-Z!/])/g, "&lt;");
-          loading.remove();
-          reader.innerHTML = marked.parse(text);
-          onScroll();
-        })
-        .catch(function () { load(i + 1); });
+  var SRC_COLORS = {
+    "我不是盐神": "var(--src-yanshen)",
+    "盐选文库": "var(--src-yanxuanwk)",
+    "知乎搬运工": "var(--src-zhbyg)",
+    "语雀盐选库": "var(--src-yuque)",
+    "盐神居": "var(--src-saltsgod)",
+    "盐选站": "var(--src-yanxuanorg)"
+  };
+
+  function readerHref(a) {
+    return SITE_PREFIX + "#/read/" + encodePath(a.p);
+  }
+
+  /* ---------- 首页标题/专栏即时搜索 ---------- */
+  var heroInput = $("#hero-search-input"), heroResults = $("#search-results");
+  if (heroInput && heroResults) {
+    var deb = null;
+    var collator = null;
+    try { collator = new Intl.Collator("zh-Hans-CN", { numeric: true }); } catch (e) {}
+    function doHeroSearch() {
+      var q = heroInput.value.trim().toLowerCase();
+      if (!q) { heroResults.hidden = true; heroResults.innerHTML = ""; return; }
+      loadIndex().then(function (data) {
+        var arts = data.articles || [];
+        var hits = arts.filter(function (a) {
+          return (a.t && a.t.toLowerCase().indexOf(q) >= 0) ||
+            (a.c && a.c.toLowerCase().indexOf(q) >= 0);
+        });
+        if (collator) hits.sort(function (a, b) { return collator.compare(a.t, b.t); });
+        var top = hits.slice(0, 12);
+        heroResults.innerHTML = top.length
+          ? '<div class="sr-head">命中 ' + hits.length.toLocaleString("zh-Hans-CN") + ' 篇 · 显示前 ' + top.length + '</div>' +
+            top.map(function (a) {
+              return '<a class="sr-item" href="' + esc(readerHref(a)) + '">' +
+                '<span class="sr-title">' + esc(a.t) + '</span>' +
+                '<span class="sr-src">' + esc(a.s) + '</span></a>';
+            }).join("") +
+            '<button type="button" class="sr-all">在下方列表中查看全部 →</button>'
+          : '<div class="sr-empty">没有匹配的标题，换个关键词试试</div>';
+        heroResults.hidden = false;
+        var all = $(".sr-all", heroResults);
+        if (all) all.addEventListener("click", function () {
+          heroResults.hidden = true;
+          if (window.__browseSetQuery) window.__browseSetQuery(heroInput.value.trim());
+          var b = $("#browse");
+          if (b) b.scrollIntoView({ behavior: "smooth" });
+        });
+      }).catch(function () {
+        heroResults.innerHTML = '<div class="sr-empty">索引加载失败，稍后重试</div>';
+        heroResults.hidden = false;
+      });
     }
-    load(0);
+    heroInput.addEventListener("input", function () {
+      clearTimeout(deb);
+      deb = setTimeout(doHeroSearch, 150);
+    });
+    heroInput.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" && heroInput.value.trim()) {
+        e.preventDefault();
+        heroResults.hidden = true;
+        if (window.__browseSetQuery) window.__browseSetQuery(heroInput.value.trim());
+        var b = $("#browse");
+        if (b) b.scrollIntoView({ behavior: "smooth" });
+      }
+      if (e.key === "Escape") { heroResults.hidden = true; }
+    });
+    document.addEventListener("click", function (e) {
+      if (!heroResults.hidden && !$("#search").contains(e.target)) heroResults.hidden = true;
+    });
   }
 
   /* ---------- 浏览区：标题即时筛选 + 拼音首字母 ---------- */
-  var browser = $("#browser");
+  var browseState = { q: "", letter: "全部", shown: 60, source: "" };
+  var browseMount = null;
+  function setBrowseQuery(q) {
+    browseState.q = q || "";
+    browseState.shown = 60;
+    if (browseMount) browseMount();
+  }
+  window.__browseSetQuery = setBrowseQuery;
+  function setBrowseSource(s) {
+    browseState.source = s || "";
+    browseState.q = "";
+    browseState.letter = "全部";
+    browseState.shown = 60;
+    if (browseMount) browseMount();
+  }
+
   if (browser) {
-    var url = browser.dataset.index;
-    var onlySource = browser.dataset.source || "";
-    var PAGE = 60, state = { q: "", letter: "全部", shown: PAGE };
+    var PAGE = 60;
     var collator = null;
     try { collator = new Intl.Collator("zh-Hans-CN", { numeric: true }); } catch (e) {}
-
-    var SRC_COLORS = {
-      "我不是盐神": "var(--src-yanshen)",
-      "盐选文库": "var(--src-yanxuanwk)",
-      "知乎搬运工": "var(--src-zhbyg)",
-      "语雀盐选库": "var(--src-yuque)"
-    };
-
-    browser.innerHTML = '<div class="browse-skeleton">' +
-      '<div class="sk"></div>'.repeat(6) + "</div>";
-
-    fetch(url).then(function (r) { return r.json(); }).then(function (data) {
-      var arts = data.articles || [];
-      if (onlySource) arts = arts.filter(function (a) { return a.s === onlySource; });
-      if (collator) {
-        arts.sort(function (a, b) { return collator.compare(a.t, b.t); });
-      }
-      var letters = ["全部"].concat(
-        [].map.call(arts, function (a) { return a.i === "0" ? "#" : a.i; })
-          .filter(function (v, i, arr) { return arr.indexOf(v) === i && v !== "0"; })
-          .sort());
-      mount(arts, letters);
-    }).catch(function () {
-      browser.innerHTML = '<div class="read-error">索引加载失败，' +
-        '可刷新重试或前往 <a class="btn" href="' +
-        (browser.dataset.repoUrl || "#") + '">GitHub 仓库</a> 浏览目录。</div>';
-    });
+    var allArts = [];
 
     function normLetter(a) { return a.i === "0" ? "#" : a.i; }
-
     function filtered(arts) {
-      var q = state.q.toLowerCase();
+      var q = browseState.q.toLowerCase();
       return arts.filter(function (a) {
-        if (state.letter !== "全部" && normLetter(a) !== state.letter) return false;
+        if (browseState.source && a.s !== browseState.source) return false;
+        if (browseState.letter !== "全部" && normLetter(a) !== browseState.letter) return false;
         if (!q) return true;
         if (a.t.toLowerCase().indexOf(q) >= 0) return true;
         return a.c && a.c.toLowerCase().indexOf(q) >= 0;
       });
     }
-
-    function esc(s) {
-      return String(s).replace(/[&<>"]/g, function (c) {
-        return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
-      });
-    }
-
     function hi(title) {
-      var q = state.q.trim();
+      var q = browseState.q.trim();
       if (!q) return esc(title);
       var i = title.toLowerCase().indexOf(q.toLowerCase());
       if (i < 0) return esc(title);
@@ -199,22 +270,24 @@
         esc(title.slice(i + q.length));
     }
 
-    function hrefOf(a) {
-      // 索引里的 l 是「源/Hugo slug/」永久链接（与站点 URL 完全一致）
-      if (a.l) return (browser.dataset.base || "/") +
-        a.l.split("/").map(encodeURIComponent).join("/");
-      var segs = a.p.replace(/\.md$/, "").split("/").map(encodeURIComponent);
-      return (browser.dataset.base || "/") + segs.join("/") + "/";
-    }
+    browser.innerHTML = '<div class="browse-skeleton">' +
+      '<div class="sk"></div>'.repeat(6) + "</div>";
 
-    function mount(arts, letters) {
+    loadIndex().then(function (data) {
+      allArts = data.articles || [];
+      if (collator) allArts.sort(function (a, b) { return collator.compare(a.t, b.t); });
+      var letters = ["全部"].concat(
+        allArts.map(normLetter).filter(function (v, i, arr) {
+          return v !== "0" && arr.indexOf(v) === i;
+        }).sort());
+
       browser.innerHTML =
         '<div class="browse-bar">' +
         '<input class="browse-filter" type="search" placeholder="输入标题关键词，即时筛选" autocomplete="off">' +
         '<div class="browse-letters" role="tablist">' +
         letters.map(function (L) {
-          return '<button type="button" role="tab" data-l="' + L + '"' +
-            (L === "全部" ? ' class="on"' : "") + ">" + L + "</button>";
+          return '<button type="button" role="tab" data-l="' + esc(L) + '"' +
+            (L === "全部" ? ' class="on"' : "") + ">" + esc(L) + "</button>";
         }).join("") +
         "</div></div>" +
         '<div class="browse-meta"></div>' +
@@ -230,34 +303,39 @@
       input.addEventListener("input", function () {
         clearTimeout(deb);
         var v = input.value;
-        deb = setTimeout(function () { state.q = v.trim(); state.shown = PAGE; render(); }, 120);
+        deb = setTimeout(function () {
+          browseState.q = v.trim();
+          browseState.shown = PAGE;
+          browseMount();
+        }, 120);
       });
       $$(".browse-letters button", browser).forEach(function (b) {
         b.addEventListener("click", function () {
           $$(".browse-letters button", browser).forEach(function (x) { x.classList.remove("on"); });
           b.classList.add("on");
-          state.letter = b.dataset.l;
-          state.shown = PAGE;
-          render();
+          browseState.letter = b.dataset.l;
+          browseState.shown = PAGE;
+          browseMount();
         });
       });
       more.addEventListener("click", function () {
-        state.shown += PAGE;
-        render(true);
+        browseState.shown += PAGE;
+        browseMount();
       });
 
-      function render(append) {
-        var rows = filtered(arts);
-        var view = rows.slice(0, state.shown);
-        meta.textContent = "共 " + rows.length.toLocaleString("zh-Hans-CN") + " 篇" +
+      browseMount = function () {
+        var rows = filtered(allArts);
+        var view = rows.slice(0, browseState.shown);
+        meta.textContent = (browseState.source ? browseState.source + " · " : "") +
+          "共 " + rows.length.toLocaleString("zh-Hans-CN") + " 篇" +
           (rows.length > view.length ? " · 已显示 " + view.length : "") +
-          (state.q ? " · 关键词「" + state.q + "」" : "");
+          (browseState.q ? " · 关键词「" + browseState.q + "」" : "");
         list.innerHTML = view.map(function (a) {
-          return "<li><a href='" + hrefOf(a) + "'>" +
+          return "<li><a href='" + esc(readerHref(a)) + "'>" +
             "<span class='bl-letter'>" + esc(normLetter(a)) + "</span>" +
             "<span class='bl-title'>" + hi(a.t) + "</span>" +
             (a.c ? "<span class='bl-col'>《" + esc(a.c) + "》</span>" : "") +
-            (onlySource ? "" :
+            (browseState.source ? "" :
               "<span class='bl-src' style='--sc:" + (SRC_COLORS[a.s] || "var(--accent)") + "'>" +
               esc(a.s) + "</span>") +
             "</a></li>";
@@ -267,73 +345,127 @@
           list.innerHTML = "<li><a style='pointer-events:none;color:var(--muted)'>" +
             "没有匹配的文章，换个关键词试试</a></li>";
         }
-      }
-      render();
-    }
-  }
-
-  /* ---------- Pagefind 搜索兜底（中文分词错位时给建议） ---------- */
-  async function initSearchFallback() {
-    var box = document.querySelector("#search");
-    if (!box || box.dataset.fallbackBound) return;
-    box.dataset.fallbackBound = "1";
-    var pfPath = box.dataset.pagefind || "pagefind/pagefind.js";
-    var pf = null;
-    try { pf = await import(pfPath); } catch (e) { return; }
-
-    var STOP = /(我的|你的|他的|她的|什么|怎么|这样|那样|一个|一下|已经|就是|不是|有没有|可以|这个|那个|真的|现在|时候)/g;
-
-    async function count(q) {
-      try { return (await pf.search(q)).results.length; }
-      catch (e) { return 0; }
-    }
-
-    var input = box.querySelector(".pagefind-ui__search-input");
-    if (!input) return;
-    var deb = null;
-    input.addEventListener("input", function () {
-      clearTimeout(deb);
-      deb = setTimeout(check, 900);
+      };
+      browseMount();
+      setBrowseSource(browseState.source);
+    }).catch(function () {
+      browser.innerHTML = '<div class="read-error">索引加载失败，' +
+        '可刷新重试或前往 <a class="btn" href="' + esc(repoUrl) + '">GitHub 仓库</a> 浏览目录。</div>';
     });
-
-    async function check() {
-      var old = box.querySelector(".search-fallback");
-      if (old) old.remove();
-      var q = input.value.trim();
-      if (!q || (await count(q)) > 0) return;
-
-      var cleaned = q.replace(STOP, "").trim();
-      var cands = [];
-      var n0 = (cleaned && cleaned !== q) ? await count(cleaned) : 0;
-      if (n0 > 0) cands.push([cleaned, n0]);
-      if (!cands.length && cleaned.replace(/\s/g, "").length >= 4) {
-        var flat = cleaned.replace(/\s/g, "");
-        for (var i = 0; i + 3 <= flat.length && cands.length < 4; i += 3) {
-          var w = flat.substr(i, 3);
-          if (w && cands.every(function (c) { return c[0] !== w; })) {
-            var n = await count(w);
-            if (n > 0) cands.push([w, n]);
-          }
-        }
-      }
-      if (!cands.length) return;
-
-      var wrap = document.createElement("div");
-      wrap.className = "search-fallback";
-      wrap.textContent = "「" + q + "」没有直接命中，试试：";
-      cands.forEach(function (c) {
-        var b = document.createElement("button");
-        b.type = "button";
-        b.textContent = c[0] + "（" + c[1] + " 条）";
-        b.addEventListener("click", function () {
-          input.value = c[0];
-          input.dispatchEvent(new Event("input", { bubbles: true }));
-          wrap.remove();
-        });
-        wrap.appendChild(b);
-      });
-      box.appendChild(wrap);
-    }
   }
-  initSearchFallback();
+
+  /* ---------- 单页阅读器：hash 路由 + raw 全文 ---------- */
+  var readerEl = $("#reader");
+  var homeSections = $("#home-sections");
+  var subscribeSection = $("#subscribe");
+  var browseSection = $("#browse");
+  var lastReadKey = "";
+
+  function showHome() {
+    if (readerEl) { readerEl.hidden = true; readerEl.innerHTML = ""; }
+    if (homeSections) homeSections.hidden = false;
+    if (subscribeSection) subscribeSection.hidden = false;
+    if (browseSection) browseSection.hidden = false;
+  }
+
+  function renderReader(path) {
+    if (!readerEl) return;
+    lastReadKey = path;
+    if (homeSections) homeSections.hidden = true;
+    if (subscribeSection) subscribeSection.hidden = true;
+    if (browseSection) browseSection.hidden = true;
+    readerEl.hidden = false;
+    readerEl.innerHTML =
+      '<article class="read-page">' +
+      '  <header class="read-head">' +
+      '    <a class="reader-back" href="#browse">← 返回文章列表</a>' +
+      '    <div class="read-src" id="reader-src"></div>' +
+      '    <h1 id="reader-title">正在加载…</h1>' +
+      '    <div class="read-meta" id="reader-meta"></div>' +
+      '  </header>' +
+      '  <div class="read-rule" aria-hidden="true">✦</div>' +
+      '  <div class="content" id="reader-content">' +
+      '    <div class="read-loading"><span class="spinner"></span>正在从 GitHub 拉取全文…</div>' +
+      '  </div>' +
+      '</article>';
+    window.scrollTo(0, 0);
+
+    var encoded = encodePath(path);
+    var m = rawBase.match(/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([^/]+)\//);
+    var owner = m ? m[1] : "", repo = m ? m[2] : "", branch = m ? m[3] : "main";
+    var urls = [
+      rawBase + encoded,
+      "https://cdn.jsdelivr.net/gh/" + owner + "/" + repo + "@" + branch + "/" + encoded
+    ];
+    var blobUrl = "https://github.com/" + owner + "/" + repo + "/blob/" + branch + "/" + encoded;
+
+    loadIndex().then(function (data) {
+      if (lastReadKey !== path) return;
+      var a = (data.articles || []).find(function (x) { return x.p === path; });
+      if (a) {
+        var srcEl = $("#reader-src", readerEl);
+        srcEl.textContent = a.s;
+        srcEl.style.setProperty("--sc", SRC_COLORS[a.s] || "var(--accent)");
+        $("#reader-title", readerEl).textContent = a.t;
+        $("#reader-meta", readerEl).innerHTML =
+          (a.c ? "<span>专栏《" + esc(a.c) + "》</span><span class='sep'>·</span>" : "") +
+          (a.u ? '<a href="' + esc(a.u) + '" target="_blank" rel="noopener">阅读原文 ↗</a><span class="sep">·</span>' : "") +
+          '<a href="' + esc(blobUrl) + '" target="_blank" rel="noopener">在 GitHub 查看</a>';
+        document.title = a.t + " · 知乎盐选文章收藏";
+      }
+    }).catch(function () {});
+
+    var contentEl = $("#reader-content", readerEl);
+    function fail(first) {
+      if (lastReadKey !== path || !contentEl) return;
+      contentEl.innerHTML = (first ? "全文拉取失败（两条线路均未成功）。" : "") +
+        '<div class="read-error">' +
+        '<button type="button" id="read-retry">重试</button>' +
+        '<a class="btn" href="' + esc(blobUrl) + '" target="_blank" rel="noopener">在 GitHub 查看</a></div>';
+      var rb = $("#read-retry", contentEl);
+      if (rb) rb.addEventListener("click", function () { loadMd(0); });
+    }
+    function loadMd(i) {
+      if (i >= urls.length) { fail(true); return; }
+      if (contentEl) contentEl.innerHTML =
+        '<div class="read-loading"><span class="spinner"></span>正在从 GitHub 拉取全文…</div>';
+      fetch(urls[i], { mode: "cors" }).then(function (r) {
+        if (!r.ok) throw new Error(r.status);
+        return r.text();
+      }).then(function (text) {
+        if (lastReadKey !== path || !contentEl) return;
+        text = text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "");
+        text = text.replace(/<(?=[a-zA-Z!/])/g, "&lt;");
+        contentEl.innerHTML = window.marked ? window.marked.parse(text) : "<p>" + esc(text) + "</p>";
+        onScroll();
+      }).catch(function () { loadMd(i + 1); });
+    }
+    loadMd(0);
+  }
+
+  function route() {
+    var hash = decodeURIComponent(location.hash || "");
+    closeDrawer();
+    if (hash.indexOf("#/read/") === 0) {
+      var path = hash.slice(7);
+      if (path) { renderReader(path); return; }
+    }
+    if (hash.indexOf("#/source/") === 0) {
+      var source = hash.slice(9);
+      showHome();
+      setBrowseSource(source);
+      var b = $("#browse");
+      if (b) window.setTimeout(function () { b.scrollIntoView({ behavior: "smooth" }); }, 60);
+      return;
+    }
+    showHome();
+    if (hash === "#browse" || hash === "#subscribe" || hash === "#search" || hash === "#") {
+      setBrowseSource("");
+      return;
+    }
+    setBrowseSource("");
+    document.title = "知乎盐选文章收藏";
+  }
+  window.addEventListener("hashchange", route);
+  route();
 })();
