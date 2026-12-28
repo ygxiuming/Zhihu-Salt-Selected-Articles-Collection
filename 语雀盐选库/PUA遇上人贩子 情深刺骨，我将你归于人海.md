@@ -1,5 +1,5 @@
 ---
-title: "PUA遇上人贩子\n\n情深刺骨，我将你归于人海"
+title: "PUA遇上人贩子 情深刺骨，我将你归于人海"
 source: "语雀盐选库"
 source_url: "https://www.yuque.com/dayuyu-ualcu/azo1ge/dmx07ut2inl0ihhy"
 ---
