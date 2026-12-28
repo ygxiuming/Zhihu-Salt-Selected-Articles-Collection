@@ -1252,6 +1252,217 @@ img { max-width: 100%; height: auto; }
   .post-pager { grid-template-columns: 1fr; }
 }
 
+/* 阅读页：正文 + 右侧悬浮目录 */
+.read-layout {
+  display: grid;
+  grid-template-columns: minmax(0, var(--read-width)) 232px;
+  gap: 44px;
+  align-items: start;
+  justify-content: center;
+  max-width: 1180px;
+  margin: 0 auto;
+}
+.read-layout > .read-page { width: 100%; min-width: 0; }
+.read-page .read-head,
+.read-page .read-rule,
+.read-page .content,
+.read-page .reader-foot { max-width: none; margin-left: 0; margin-right: 0; }
+
+.reader-toc {
+  position: sticky;
+  top: 84px;
+  align-self: start;
+  max-height: calc(100vh - 118px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  box-shadow: var(--shadow-sm);
+  font-family: var(--sans);
+  scrollbar-width: thin;
+}
+.toc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 0 6px 9px;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .12em;
+  color: var(--muted);
+}
+.toc-close {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-soft);
+  font-size: 12px;
+  cursor: pointer;
+}
+.toc-list { display: flex; flex-direction: column; gap: 1px; }
+.toc-link {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  border: none;
+  border-left: 2px solid transparent;
+  border-radius: 0 7px 7px 0;
+  background: transparent;
+  color: var(--text-soft);
+  font: 500 13px/1.55 var(--sans);
+  text-align: left;
+  cursor: pointer;
+  transition: background .15s, color .15s, border-color .15s;
+}
+.toc-link:hover { background: var(--surface-2); color: var(--accent-deep); }
+.toc-link.toc-h3 { padding-left: 22px; font-size: 12.5px; color: var(--muted); }
+.toc-link.on {
+  color: var(--accent-deep);
+  background: var(--accent-soft);
+  border-left-color: var(--accent);
+  font-weight: 700;
+}
+[data-theme="dark"] .toc-link.on,
+[data-theme="dark"] .toc-link:hover { color: var(--accent); }
+
+.toc-collapsed .read-layout { grid-template-columns: minmax(0, var(--read-width)); }
+.toc-collapsed .reader-toc { display: none; }
+.no-toc .reader-toc { display: none; }
+.no-toc #toc-toggle { display: none; }
+
+.toc-backdrop { display: none; }
+
+/* 阅读页悬浮按钮：目录 / 返回目录 */
+.reader-tools {
+  position: fixed;
+  left: 20px;
+  bottom: 26px;
+  z-index: 41;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-family: var(--sans);
+}
+.rt-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px 9px 13px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--shadow-md);
+  color: var(--text-soft);
+  font: 700 13px/1 var(--sans);
+  cursor: pointer;
+  transition: transform .15s, color .15s, border-color .15s, background .15s;
+  white-space: nowrap;
+}
+.rt-btn:hover {
+  transform: translateY(-2px);
+  color: var(--accent-deep);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  text-decoration: none;
+}
+[data-theme="dark"] .rt-btn:hover { color: var(--accent); }
+.rt-btn svg { flex: none; }
+
+/* 阅读页底部操作 */
+.reader-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 46px;
+  padding-top: 26px;
+  border-top: 1px solid var(--line-soft);
+}
+.reader-foot-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 11px 24px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--accent-deep);
+  font-size: 14px;
+  font-weight: 700;
+  box-shadow: var(--shadow-sm);
+  transition: transform .15s, box-shadow .15s, background .15s;
+}
+.reader-foot-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+  background: var(--accent-soft);
+  text-decoration: none;
+}
+.reader-foot-btn.ghost {
+  border-color: var(--line);
+  color: var(--text-soft);
+  font-weight: 600;
+}
+.reader-foot-btn.ghost:hover { color: var(--accent-deep); background: var(--surface-2); }
+[data-theme="dark"] .reader-foot-btn { color: var(--accent); }
+[data-theme="dark"] .reader-foot-btn.ghost { color: var(--text-soft); }
+
+.read-stats { color: var(--muted); }
+body.reading .site-footer { margin-top: 40px; }
+
+@media (max-width: 1099px) {
+  .read-layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .reader-toc {
+    position: fixed;
+    z-index: 71;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(82vw, 320px);
+    max-height: none;
+    padding: 18px 14px 28px;
+    border: none;
+    border-left: 1px solid var(--line);
+    border-radius: 0;
+    box-shadow: var(--shadow-lg);
+    transform: translateX(104%);
+    visibility: hidden;
+    transition: transform .26s ease, visibility .26s;
+  }
+  .toc-open .reader-toc { transform: none; visibility: visible; }
+  .toc-open .toc-close { display: inline-flex; }
+  .toc-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    background: rgb(20 14 6 / .45);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .2s;
+  }
+  .toc-open .toc-backdrop { opacity: 1; pointer-events: auto; }
+  .toc-open { overflow: hidden; }
+}
+
+@media (max-width: 640px) {
+  .reader-tools { left: 14px; bottom: 16px; gap: 7px; }
+  .rt-btn { padding: 8px 13px 8px 11px; font-size: 12.5px; }
+  .read-page { padding-top: 22px; }
+  .reader-foot { margin-top: 34px; }
+}
+
 /* ---------- 9. 订阅中心 ---------- */
 .subscribe-grid {
   display: grid;
@@ -1565,7 +1776,8 @@ img { max-width: 100%; height: auto; }
 }
 
 @media print {
-  .site-header, .fabs, .site-footer, .post-pager, .read-loading, .read-error { display: none !important; }
+  .site-header, .fabs, .site-footer, .post-pager, .read-loading, .read-error,
+  .reader-tools, .reader-toc, .toc-backdrop, .reader-foot { display: none !important; }
   body { background: #fff; }
   body::before { display: none; }
   .content { max-width: 100%; }

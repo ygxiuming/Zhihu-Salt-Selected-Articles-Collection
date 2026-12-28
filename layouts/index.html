@@ -20,7 +20,7 @@
   "知乎搬运工" "zhbyg" "语雀盐选库" "yuque"
   "盐神居" "saltsgod" "盐选站" "yanxuanorg" }}
 
-<section class="hero">
+<section class="hero" id="hero">
   <div class="hero-crystals" aria-hidden="true">
     <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" fill="none">
       <path d="M120 340 168 250 216 340 168 390Z" stroke="currentColor" stroke-width="1.2"/>
@@ -157,8 +157,8 @@
   </details>
 </section>
 
-<section class="container">
-  <h2 class="sec-title" id="browse">全部文章<span class="sec-hint">标题即时筛选 · 拼音首字母分组</span></h2>
+<section class="container" id="browse">
+  <h2 class="sec-title">全部文章<span class="sec-hint">标题即时筛选 · 拼音首字母分组</span></h2>
   <div id="browser"
        data-index="{{ printf "%sdata/articles_index.json" $rawBase }}"
        data-raw="{{ $rawBase }}"
@@ -169,7 +169,7 @@
 
 <section class="container" id="reader" hidden></section>
 
-<section class="container">
+<section class="container" id="about">
   <h2 class="sec-title">关于本站</h2>
   <div class="about-grid">
     <div class="about-card"><b>📖 怎么阅读</b>
@@ -190,6 +190,21 @@
       联系删除，核实后 24 小时内处理。</div>
   </div>
 </section>
+
+<div class="reader-tools" id="reader-tools" hidden>
+  <button type="button" class="rt-btn" id="toc-toggle" aria-controls="reader-toc" aria-expanded="true">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+      <path d="M4 6h16M4 12h16M4 18h10"/>
+    </svg>
+    <span id="toc-toggle-label">目录</span>
+  </button>
+  <a class="rt-btn" id="reader-back-btn" href="#browse">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M19 12H5M11 6l-6 6 6 6"/>
+    </svg>
+    <span>返回目录</span>
+  </a>
+</div>
 
 <div class="fabs" id="fabs">
   <div class="fab-group" role="group" aria-label="字号调节">

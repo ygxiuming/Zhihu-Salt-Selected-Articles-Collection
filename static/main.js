@@ -64,6 +64,7 @@
 
   /* ---------- 阅读进度条 + FAB 显隐 ---------- */
   var progress = $("#read-progress"), fabs = $("#fabs");
+  var tocRaf = 0;
   function onScroll() {
     var st = window.scrollY;
     if (progress) {
@@ -71,6 +72,12 @@
       progress.style.width = (h > 0 ? Math.min(100, st / h * 100) : 0) + "%";
     }
     if (fabs) fabs.classList.toggle("show", st > 500);
+    if (window.__tocSpy && !tocRaf) {
+      tocRaf = requestAnimationFrame(function () {
+        tocRaf = 0;
+        if (window.__tocSpy) window.__tocSpy();
+      });
+    }
   }
   window.addEventListener("scroll", onScroll, { passive: true });
   onScroll();
@@ -354,41 +361,181 @@
     });
   }
 
-  /* ---------- 单页阅读器：hash 路由 + raw 全文 ---------- */
+  /* ---------- 单页阅读器：hash 路由 + raw 全文 + 悬浮目录 ---------- */
   var readerEl = $("#reader");
+  var heroSection = $("#hero");
   var homeSections = $("#home-sections");
   var subscribeSection = $("#subscribe");
   var browseSection = $("#browse");
+  var aboutSection = $("#about");
+  var readerTools = $("#reader-tools");
+  var tocToggle = $("#toc-toggle");
+  var tocToggleLabel = $("#toc-toggle-label");
+  var backBtn = $("#reader-back-btn");
+  var mqDesktop = window.matchMedia("(min-width: 1100px)");
   var lastReadKey = "";
+  var lastListHash = "#browse";
+  var tocHeads = [];
+  var tocLinks = [];
+
+  function homeBlocks() {
+    return [heroSection, homeSections, subscribeSection, browseSection, aboutSection];
+  }
+  function setHomeHidden(hidden) {
+    homeBlocks().forEach(function (el) { if (el) el.hidden = hidden; });
+  }
+
+  function isTocOpen() {
+    return mqDesktop.matches
+      ? !document.body.classList.contains("toc-collapsed")
+      : document.body.classList.contains("toc-open");
+  }
+  function syncTocUi() {
+    if (!tocToggle) return;
+    var open = isTocOpen();
+    tocToggle.setAttribute("aria-expanded", open ? "true" : "false");
+    if (tocToggleLabel) {
+      tocToggleLabel.textContent = mqDesktop.matches
+        ? (open ? "收起目录" : "展开目录")
+        : "目录";
+    }
+  }
+  function setTocOpen(open) {
+    if (mqDesktop.matches) {
+      document.body.classList.toggle("toc-collapsed", !open);
+      document.body.classList.remove("toc-open");
+    } else {
+      document.body.classList.toggle("toc-open", open);
+    }
+    syncTocUi();
+  }
+  function resetTocState() {
+    document.body.classList.remove("toc-open", "toc-collapsed", "no-toc");
+    tocHeads = [];
+    tocLinks = [];
+    window.__tocSpy = null;
+  }
+  if (tocToggle) {
+    tocToggle.addEventListener("click", function () { setTocOpen(!isTocOpen()); });
+  }
+  if (mqDesktop.addEventListener) {
+    mqDesktop.addEventListener("change", function () {
+      document.body.classList.remove("toc-open", "toc-collapsed");
+      syncTocUi();
+    });
+  } else if (mqDesktop.addListener) {
+    mqDesktop.addListener(function () {
+      document.body.classList.remove("toc-open", "toc-collapsed");
+      syncTocUi();
+    });
+  }
+
+  function setTocActive(id) {
+    var activeBtn = null;
+    tocLinks.forEach(function (b) {
+      var on = b.dataset.t === id;
+      b.classList.toggle("on", on);
+      if (on) activeBtn = b;
+    });
+    if (!activeBtn) return;
+    var aside = activeBtn.closest(".reader-toc");
+    if (aside && aside.scrollHeight > aside.clientHeight + 4) {
+      var target = activeBtn.offsetTop - aside.clientHeight / 2 + activeBtn.offsetHeight / 2;
+      aside.scrollTop = Math.max(0, target);
+    }
+  }
+  function tocSpy() {
+    if (!tocHeads.length) return;
+    var current = tocHeads[0].id;
+    for (var i = 0; i < tocHeads.length; i++) {
+      if (tocHeads[i].getBoundingClientRect().top <= 120) current = tocHeads[i].id;
+      else break;
+    }
+    var doc = document.documentElement;
+    if (window.innerHeight + window.scrollY >= doc.scrollHeight - 4) {
+      current = tocHeads[tocHeads.length - 1].id;
+    }
+    if (current !== tocSpy.last) {
+      tocSpy.last = current;
+      setTocActive(current);
+    }
+  }
+
+  function buildToc() {
+    var contentEl = $("#reader-content", readerEl);
+    if (!contentEl) return;
+    var heads = $$("h2, h3", contentEl).filter(function (h) {
+      return (h.textContent || "").trim().length > 0;
+    });
+    tocHeads = [];
+    tocLinks = [];
+    if (heads.length < 2) {
+      document.body.classList.add("no-toc");
+      window.__tocSpy = null;
+      return;
+    }
+    document.body.classList.remove("no-toc");
+    var tocList = $("#toc-list", readerEl);
+    if (!tocList) return;
+    tocList.innerHTML = heads.map(function (h, i) {
+      var id = "sec-" + (i + 1);
+      h.id = id;
+      tocHeads.push(h);
+      return '<button type="button" class="toc-link' + (h.tagName === "H3" ? " toc-h3" : "") +
+        '" data-t="' + id + '">' + esc((h.textContent || "").trim()) + "</button>";
+    }).join("");
+    tocLinks = $$(".toc-link", tocList);
+    tocLinks.forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var target = document.getElementById(btn.dataset.t);
+        if (!target) return;
+        if (!mqDesktop.matches) setTocOpen(false);
+        var y = target.getBoundingClientRect().top + window.scrollY - 78;
+        window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
+        setTocActive(btn.dataset.t);
+      });
+    });
+    tocSpy.last = "";
+    window.__tocSpy = tocSpy;
+    syncTocUi();
+    tocSpy();
+  }
+
+  function updateReadStats(contentEl) {
+    var meta = $("#reader-meta", readerEl);
+    if (!meta) return;
+    var n = (contentEl.textContent || "").replace(/\s+/g, "").length;
+    if (!n) return;
+    var old = $(".read-stats", meta);
+    if (old) old.parentNode.removeChild(old);
+    var span = document.createElement("span");
+    span.className = "read-stats";
+    span.textContent = "约 " + n.toLocaleString("zh-Hans-CN") + " 字 · 阅读约 " +
+      Math.max(1, Math.round(n / 450)) + " 分钟";
+    meta.appendChild(span);
+  }
 
   function showHome() {
+    document.body.classList.remove("reading");
+    resetTocState();
     if (readerEl) { readerEl.hidden = true; readerEl.innerHTML = ""; }
-    if (homeSections) homeSections.hidden = false;
-    if (subscribeSection) subscribeSection.hidden = false;
-    if (browseSection) browseSection.hidden = false;
+    if (readerTools) readerTools.hidden = true;
+    setHomeHidden(false);
+    document.title = "知乎盐选文章收藏";
   }
 
   function renderReader(path) {
     if (!readerEl) return;
     lastReadKey = path;
-    if (homeSections) homeSections.hidden = true;
-    if (subscribeSection) subscribeSection.hidden = true;
-    if (browseSection) browseSection.hidden = true;
+    document.body.classList.add("reading");
+    resetTocState();
+    document.body.classList.add("no-toc");
+    setHomeHidden(true);
     readerEl.hidden = false;
-    readerEl.innerHTML =
-      '<article class="read-page">' +
-      '  <header class="read-head">' +
-      '    <a class="reader-back" href="#browse">← 返回文章列表</a>' +
-      '    <div class="read-src" id="reader-src"></div>' +
-      '    <h1 id="reader-title">正在加载…</h1>' +
-      '    <div class="read-meta" id="reader-meta"></div>' +
-      '  </header>' +
-      '  <div class="read-rule" aria-hidden="true">✦</div>' +
-      '  <div class="content" id="reader-content">' +
-      '    <div class="read-loading"><span class="spinner"></span>正在从 GitHub 拉取全文…</div>' +
-      '  </div>' +
-      '</article>';
-    window.scrollTo(0, 0);
+    if (readerTools) {
+      readerTools.hidden = false;
+      if (backBtn) backBtn.setAttribute("href", lastListHash);
+    }
 
     var encoded = encodePath(path);
     var m = rawBase.match(/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([^/]+)\//);
@@ -399,6 +546,39 @@
     ];
     var blobUrl = "https://github.com/" + owner + "/" + repo + "/blob/" + branch + "/" + encoded;
 
+    readerEl.innerHTML =
+      '<div class="read-layout">' +
+      '  <article class="read-page">' +
+      '    <header class="read-head">' +
+      '      <a class="reader-back" href="' + esc(lastListHash) + '">← 返回文章列表</a>' +
+      '      <div class="read-src" id="reader-src"></div>' +
+      '      <h1 id="reader-title">正在加载…</h1>' +
+      '      <div class="read-meta" id="reader-meta"></div>' +
+      '    </header>' +
+      '    <div class="read-rule" aria-hidden="true">✦</div>' +
+      '    <div class="content" id="reader-content">' +
+      '      <div class="read-loading"><span class="spinner"></span>正在从 GitHub 拉取全文…</div>' +
+      '    </div>' +
+      '    <footer class="reader-foot" id="reader-foot" hidden>' +
+      '      <a class="reader-foot-btn" href="' + esc(lastListHash) + '">← 返回文章列表</a>' +
+      '      <a class="reader-foot-btn ghost" href="' + esc(blobUrl) + '" target="_blank" rel="noopener">在 GitHub 查看原文 ↗</a>' +
+      '    </footer>' +
+      '  </article>' +
+      '  <aside class="reader-toc" id="reader-toc" aria-label="本文目录">' +
+      '    <div class="toc-head"><span>本文目录</span>' +
+      '      <button type="button" class="toc-close" id="toc-close" aria-label="关闭目录">✕</button></div>' +
+      '    <nav class="toc-list" id="toc-list"></nav>' +
+      '  </aside>' +
+      '</div>' +
+      '<div class="toc-backdrop" id="toc-backdrop"></div>';
+    window.scrollTo(0, 0);
+
+    var tocClose = $("#toc-close", readerEl);
+    if (tocClose) tocClose.addEventListener("click", function () { setTocOpen(false); });
+    var tocBackdrop = $("#toc-backdrop", readerEl);
+    if (tocBackdrop) tocBackdrop.addEventListener("click", function () { setTocOpen(false); });
+    syncTocUi();
+
     loadIndex().then(function (data) {
       if (lastReadKey !== path) return;
       var a = (data.articles || []).find(function (x) { return x.p === path; });
@@ -407,10 +587,13 @@
         srcEl.textContent = a.s;
         srcEl.style.setProperty("--sc", SRC_COLORS[a.s] || "var(--accent)");
         $("#reader-title", readerEl).textContent = a.t;
-        $("#reader-meta", readerEl).innerHTML =
-          (a.c ? "<span>专栏《" + esc(a.c) + "》</span><span class='sep'>·</span>" : "") +
-          (a.u ? '<a href="' + esc(a.u) + '" target="_blank" rel="noopener">阅读原文 ↗</a><span class="sep">·</span>' : "") +
-          '<a href="' + esc(blobUrl) + '" target="_blank" rel="noopener">在 GitHub 查看</a>';
+        var metaEl = $("#reader-meta", readerEl);
+        if (metaEl) {
+          metaEl.insertAdjacentHTML("afterbegin",
+            (a.c ? "<span>专栏《" + esc(a.c) + "》</span><span class='sep'>·</span>" : "") +
+            (a.u ? '<a href="' + esc(a.u) + '" target="_blank" rel="noopener">阅读原文 ↗</a><span class="sep">·</span>' : "") +
+            '<a href="' + esc(blobUrl) + '" target="_blank" rel="noopener">在 GitHub 查看</a>');
+        }
         document.title = a.t + " · 知乎盐选文章收藏";
       }
     }).catch(function () {});
@@ -437,6 +620,13 @@
         text = text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "");
         text = text.replace(/<(?=[a-zA-Z!/])/g, "&lt;");
         contentEl.innerHTML = window.marked ? window.marked.parse(text) : "<p>" + esc(text) + "</p>";
+        $$("a[href^='http']", contentEl).forEach(function (a) {
+          if (!a.target) { a.target = "_blank"; a.rel = "noopener"; }
+        });
+        var foot = $("#reader-foot", readerEl);
+        if (foot) foot.hidden = false;
+        buildToc();
+        updateReadStats(contentEl);
         onScroll();
       }).catch(function () { loadMd(i + 1); });
     }
@@ -450,6 +640,7 @@
       var path = hash.slice(7);
       if (path) { renderReader(path); return; }
     }
+    if (hash === "#browse" || hash.indexOf("#/source/") === 0) lastListHash = hash;
     if (hash.indexOf("#/source/") === 0) {
       var source = hash.slice(9);
       showHome();
