@@ -1241,21 +1241,3 @@ No, it really is snowing in the desert.
 Love is not a mirage, love is a miracle.
 
 （完）
-
-发布于 2022-07-05 11:31 · 禁止转载
-
-赞同 42
-
-目录
-
-8 评论
-
-分享
-
-夏日告白：少女的心事是首诗
-
-鸽子不咕 等
-
-拖拽到此处
-
-图片将完成下载

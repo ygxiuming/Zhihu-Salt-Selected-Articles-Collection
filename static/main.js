@@ -234,12 +234,13 @@
     });
   }
 
-  /* ---------- 浏览区：标题即时筛选 + 拼音首字母 ---------- */
-  var browseState = { q: "", letter: "全部", shown: 60, source: "" };
+  /* ---------- 浏览区：标题即时筛选 + 拼音首字母 + 分页 ---------- */
+  var BROWSE_PAGE = 50;
+  var browseState = { q: "", letter: "全部", page: 1, source: "" };
   var browseMount = null;
   function setBrowseQuery(q) {
     browseState.q = q || "";
-    browseState.shown = 60;
+    browseState.page = 1;
     if (browseMount) browseMount();
   }
   window.__browseSetQuery = setBrowseQuery;
@@ -247,12 +248,11 @@
     browseState.source = s || "";
     browseState.q = "";
     browseState.letter = "全部";
-    browseState.shown = 60;
+    browseState.page = 1;
     if (browseMount) browseMount();
   }
 
   if (browser) {
-    var PAGE = 60;
     var collator = null;
     try { collator = new Intl.Collator("zh-Hans-CN", { numeric: true }); } catch (e) {}
     var allArts = [];
@@ -276,6 +276,26 @@
       return esc(title.slice(0, i)) + "<mark>" + esc(title.slice(i, i + q.length)) + "</mark>" +
         esc(title.slice(i + q.length));
     }
+    function pagerHtml(cur, total) {
+      var nums = [];
+      var last = 0;
+      for (var p = 1; p <= total; p++) {
+        if (p === 1 || p === total || Math.abs(p - cur) <= 2) {
+          if (last && p - last > 1) nums.push("…");
+          nums.push(p);
+          last = p;
+        }
+      }
+      return '<button type="button" class="bp-btn" data-page="' + (cur - 1) + '"' +
+        (cur <= 1 ? " disabled" : "") + '>‹ 上一页</button>' +
+        '<span class="bp-nums">' + nums.map(function (n) {
+          if (n === "…") return '<span class="bp-gap">…</span>';
+          return '<button type="button" class="bp-num' + (n === cur ? " on" : "") +
+            '" data-page="' + n + '"' + (n === cur ? ' aria-current="page"' : "") + ">" + n + "</button>";
+        }).join("") + "</span>" +
+        '<button type="button" class="bp-btn" data-page="' + (cur + 1) + '"' +
+        (cur >= total ? " disabled" : "") + '>下一页 ›</button>';
+    }
 
     browser.innerHTML = '<div class="browse-skeleton">' +
       '<div class="sk"></div>'.repeat(6) + "</div>";
@@ -290,7 +310,7 @@
 
       browser.innerHTML =
         '<div class="browse-bar">' +
-        '<input class="browse-filter" type="search" placeholder="输入标题关键词，即时筛选" autocomplete="off">' +
+        '<input class="browse-filter" type="search" placeholder="输入标题或专栏关键词，即时筛选" autocomplete="off">' +
         '<div class="browse-letters" role="tablist">' +
         letters.map(function (L) {
           return '<button type="button" role="tab" data-l="' + esc(L) + '"' +
@@ -299,12 +319,12 @@
         "</div></div>" +
         '<div class="browse-meta"></div>' +
         '<ul class="browse-list"></ul>' +
-        '<button type="button" class="browse-more" hidden>加载更多</button>';
+        '<nav class="browse-pager" aria-label="文章列表分页"></nav>';
 
       var input = $(".browse-filter", browser);
       var meta = $(".browse-meta", browser);
       var list = $(".browse-list", browser);
-      var more = $(".browse-more", browser);
+      var pager = $(".browse-pager", browser);
       var deb = null;
 
       input.addEventListener("input", function () {
@@ -312,7 +332,7 @@
         var v = input.value;
         deb = setTimeout(function () {
           browseState.q = v.trim();
-          browseState.shown = PAGE;
+          browseState.page = 1;
           browseMount();
         }, 120);
       });
@@ -321,21 +341,31 @@
           $$(".browse-letters button", browser).forEach(function (x) { x.classList.remove("on"); });
           b.classList.add("on");
           browseState.letter = b.dataset.l;
-          browseState.shown = PAGE;
+          browseState.page = 1;
           browseMount();
         });
       });
-      more.addEventListener("click", function () {
-        browseState.shown += PAGE;
+      pager.addEventListener("click", function (e) {
+        var btn = e.target && e.target.closest ? e.target.closest("button[data-page]") : null;
+        if (!btn || btn.disabled) return;
+        var p = parseInt(btn.dataset.page, 10);
+        if (!p || p === browseState.page) return;
+        browseState.page = p;
         browseMount();
+        var top = browser.getBoundingClientRect().top + window.scrollY - 76;
+        window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
       });
 
       browseMount = function () {
         var rows = filtered(allArts);
-        var view = rows.slice(0, browseState.shown);
+        var pages = Math.max(1, Math.ceil(rows.length / BROWSE_PAGE));
+        if (browseState.page > pages) browseState.page = pages;
+        if (browseState.page < 1) browseState.page = 1;
+        var start = (browseState.page - 1) * BROWSE_PAGE;
+        var view = rows.slice(start, start + BROWSE_PAGE);
         meta.textContent = (browseState.source ? browseState.source + " · " : "") +
           "共 " + rows.length.toLocaleString("zh-Hans-CN") + " 篇" +
-          (rows.length > view.length ? " · 已显示 " + view.length : "") +
+          (pages > 1 ? " · 第 " + browseState.page + " / " + pages + " 页" : "") +
           (browseState.q ? " · 关键词「" + browseState.q + "」" : "");
         list.innerHTML = view.map(function (a) {
           return "<li><a href='" + esc(readerHref(a)) + "'>" +
@@ -347,11 +377,11 @@
               esc(a.s) + "</span>") +
             "</a></li>";
         }).join("");
-        more.hidden = rows.length <= view.length;
         if (rows.length === 0) {
           list.innerHTML = "<li><a style='pointer-events:none;color:var(--muted)'>" +
             "没有匹配的文章，换个关键词试试</a></li>";
         }
+        pager.innerHTML = pages > 1 ? pagerHtml(browseState.page, pages) : "";
       };
       browseMount();
       setBrowseSource(browseState.source);
@@ -376,7 +406,10 @@
   var lastReadKey = "";
   var lastListHash = "#browse";
   var tocHeads = [];
+  var tocItems = [];
   var tocLinks = [];
+  var TOC_PAGE = 12;
+  var tocState = { q: "", page: 1, active: "" };
 
   function homeBlocks() {
     return [heroSection, homeSections, subscribeSection, browseSection, aboutSection];
@@ -412,7 +445,9 @@
   function resetTocState() {
     document.body.classList.remove("toc-open", "toc-collapsed", "no-toc");
     tocHeads = [];
+    tocItems = [];
     tocLinks = [];
+    tocState = { q: "", page: 1, active: "" };
     window.__tocSpy = null;
   }
   if (tocToggle) {
@@ -430,18 +465,24 @@
     });
   }
 
+  function markTocActive() {
+    tocLinks.forEach(function (b) { b.classList.toggle("on", b.dataset.t === tocState.active); });
+    var locate = $("#toc-locate", readerEl);
+    if (locate) {
+      var visible = tocLinks.some(function (b) { return b.dataset.t === tocState.active; });
+      locate.hidden = !(tocState.active && !visible && !tocState.q.trim());
+    }
+  }
   function setTocActive(id) {
-    var activeBtn = null;
-    tocLinks.forEach(function (b) {
-      var on = b.dataset.t === id;
-      b.classList.toggle("on", on);
-      if (on) activeBtn = b;
-    });
+    if (!id || tocState.active === id) return;
+    tocState.active = id;
+    markTocActive();
+    var activeBtn = tocLinks.filter(function (b) { return b.dataset.t === id; })[0];
     if (!activeBtn) return;
-    var aside = activeBtn.closest(".reader-toc");
-    if (aside && aside.scrollHeight > aside.clientHeight + 4) {
-      var target = activeBtn.offsetTop - aside.clientHeight / 2 + activeBtn.offsetHeight / 2;
-      aside.scrollTop = Math.max(0, target);
+    var listEl = activeBtn.closest(".toc-list");
+    if (listEl && listEl.scrollHeight > listEl.clientHeight + 4) {
+      var target = activeBtn.offsetTop - listEl.clientHeight / 2 + activeBtn.offsetHeight / 2;
+      listEl.scrollTop = Math.max(0, target);
     }
   }
   function tocSpy() {
@@ -461,29 +502,29 @@
     }
   }
 
-  function buildToc() {
-    var contentEl = $("#reader-content", readerEl);
-    if (!contentEl) return;
-    var heads = $$("h2, h3", contentEl).filter(function (h) {
-      return (h.textContent || "").trim().length > 0;
+  function tocFiltered() {
+    var q = tocState.q.trim().toLowerCase();
+    if (!q) return tocItems;
+    return tocItems.filter(function (it) {
+      return it.text.toLowerCase().indexOf(q) >= 0;
     });
-    tocHeads = [];
-    tocLinks = [];
-    if (heads.length < 2) {
-      document.body.classList.add("no-toc");
-      window.__tocSpy = null;
-      return;
-    }
-    document.body.classList.remove("no-toc");
+  }
+
+  function renderToc() {
     var tocList = $("#toc-list", readerEl);
     if (!tocList) return;
-    tocList.innerHTML = heads.map(function (h, i) {
-      var id = "sec-" + (i + 1);
-      h.id = id;
-      tocHeads.push(h);
-      return '<button type="button" class="toc-link' + (h.tagName === "H3" ? " toc-h3" : "") +
-        '" data-t="' + id + '">' + esc((h.textContent || "").trim()) + "</button>";
-    }).join("");
+    var rows = tocFiltered();
+    var pages = Math.max(1, Math.ceil(rows.length / TOC_PAGE));
+    if (tocState.page > pages) tocState.page = pages;
+    if (tocState.page < 1) tocState.page = 1;
+    var start = (tocState.page - 1) * TOC_PAGE;
+    var view = rows.slice(start, start + TOC_PAGE);
+    tocList.innerHTML = view.length
+      ? view.map(function (it) {
+          return '<button type="button" class="toc-link' + (it.h3 ? " toc-h3" : "") +
+            '" data-t="' + it.id + '">' + esc(it.text) + "</button>";
+        }).join("")
+      : '<div class="toc-empty">没有匹配的章节</div>';
     tocLinks = $$(".toc-link", tocList);
     tocLinks.forEach(function (btn) {
       btn.addEventListener("click", function () {
@@ -492,9 +533,67 @@
         if (!mqDesktop.matches) setTocOpen(false);
         var y = target.getBoundingClientRect().top + window.scrollY - 78;
         window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
-        setTocActive(btn.dataset.t);
+        tocState.active = btn.dataset.t;
+        markTocActive();
       });
     });
+    var countEl = $("#toc-count", readerEl);
+    if (countEl) {
+      countEl.textContent = tocState.q.trim()
+        ? "命中 " + rows.length + " / " + tocItems.length
+        : "共 " + tocItems.length + " 节";
+    }
+    var pager = $("#toc-pager", readerEl);
+    if (pager) pager.hidden = pages <= 1;
+    var info = $("#toc-page-info", readerEl);
+    if (info) info.textContent = tocState.page + " / " + pages;
+    var prev = $("#toc-prev", readerEl);
+    if (prev) prev.disabled = tocState.page <= 1;
+    var next = $("#toc-next", readerEl);
+    if (next) next.disabled = tocState.page >= pages;
+    markTocActive();
+  }
+
+  /* 正文里的章节标题行（源站多为纯文本段落，没有 Markdown 标题） */
+  var CHAP_LINE_RE = /^(?:第\s*[0-9零一二三四五六七八九十百千万两]+\s*[章节回卷]|番外(?:\s*[0-9一二三四五六七八九十]+)?(?:\s*[：:、]|\s|$)|尾声|后记|序章|楔子)/;
+  function isChapterLine(text) {
+    var s = (text || "").trim();
+    if (!s || s.length > 36) return false;
+    if (!CHAP_LINE_RE.test(s)) return false;
+    return !/[。，；,;]$/.test(s);
+  }
+
+  function buildToc() {
+    var contentEl = $("#reader-content", readerEl);
+    if (!contentEl) return;
+    tocHeads = [];
+    tocItems = [];
+    tocLinks = [];
+    tocState = { q: "", page: 1, active: "" };
+    var filterEl = $("#toc-filter", readerEl);
+    if (filterEl) filterEl.value = "";
+    var blocks = $$("h2, h3, p", contentEl);
+    var n = 0;
+    blocks.forEach(function (el) {
+      var text = (el.textContent || "").trim();
+      if (!text) return;
+      var isHead = el.tagName === "H2" || el.tagName === "H3";
+      var isChap = el.tagName === "P" && isChapterLine(text);
+      if (!isHead && !isChap) return;
+      n += 1;
+      var id = "sec-" + n;
+      el.id = id;
+      if (isChap) el.classList.add("chapter-title");
+      tocHeads.push(el);
+      tocItems.push({ id: id, text: text, h3: el.tagName === "H3" });
+    });
+    if (tocHeads.length < 2) {
+      document.body.classList.add("no-toc");
+      window.__tocSpy = null;
+      return;
+    }
+    document.body.classList.remove("no-toc");
+    renderToc();
     tocSpy.last = "";
     window.__tocSpy = tocSpy;
     syncTocUi();
@@ -565,9 +664,18 @@
       '    </footer>' +
       '  </article>' +
       '  <aside class="reader-toc" id="reader-toc" aria-label="本文目录">' +
-      '    <div class="toc-head"><span>本文目录</span>' +
+      '    <div class="toc-head"><span>本文目录</span><span class="toc-count" id="toc-count"></span>' +
       '      <button type="button" class="toc-close" id="toc-close" aria-label="关闭目录">✕</button></div>' +
+      '    <div class="toc-search"><input type="search" id="toc-filter" placeholder="搜索章节标题…" autocomplete="off" aria-label="搜索章节标题"></div>' +
       '    <nav class="toc-list" id="toc-list"></nav>' +
+      '    <div class="toc-foot">' +
+      '      <button type="button" class="toc-locate" id="toc-locate" hidden>回到当前章节</button>' +
+      '      <div class="toc-pager" id="toc-pager" hidden>' +
+      '        <button type="button" class="toc-page-btn" id="toc-prev" aria-label="上一页">‹</button>' +
+      '        <span class="toc-page-info" id="toc-page-info">1 / 1</span>' +
+      '        <button type="button" class="toc-page-btn" id="toc-next" aria-label="下一页">›</button>' +
+      '      </div>' +
+      '    </div>' +
       '  </aside>' +
       '</div>' +
       '<div class="toc-backdrop" id="toc-backdrop"></div>';
@@ -577,6 +685,31 @@
     if (tocClose) tocClose.addEventListener("click", function () { setTocOpen(false); });
     var tocBackdrop = $("#toc-backdrop", readerEl);
     if (tocBackdrop) tocBackdrop.addEventListener("click", function () { setTocOpen(false); });
+    var tocFilter = $("#toc-filter", readerEl);
+    if (tocFilter) tocFilter.addEventListener("input", function () {
+      tocState.q = tocFilter.value;
+      tocState.page = 1;
+      renderToc();
+    });
+    var tocPrev = $("#toc-prev", readerEl);
+    if (tocPrev) tocPrev.addEventListener("click", function () {
+      if (tocState.page > 1) { tocState.page--; renderToc(); }
+    });
+    var tocNext = $("#toc-next", readerEl);
+    if (tocNext) tocNext.addEventListener("click", function () {
+      var pages = Math.max(1, Math.ceil(tocFiltered().length / TOC_PAGE));
+      if (tocState.page < pages) { tocState.page++; renderToc(); }
+    });
+    var tocLocate = $("#toc-locate", readerEl);
+    if (tocLocate) tocLocate.addEventListener("click", function () {
+      var idx = -1;
+      tocItems.forEach(function (it, i) { if (it.id === tocState.active) idx = i; });
+      if (idx < 0) return;
+      tocState.q = "";
+      if (tocFilter) tocFilter.value = "";
+      tocState.page = Math.floor(idx / TOC_PAGE) + 1;
+      renderToc();
+    });
     syncTocUi();
 
     loadIndex().then(function (data) {

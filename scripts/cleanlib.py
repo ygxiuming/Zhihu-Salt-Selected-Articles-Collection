@@ -338,7 +338,7 @@ def clean_paragraphs(body_lines, source: str) -> list:
     for p in paras:
         if not deduped or deduped[-1] != p:
             deduped.append(p)
-    return deduped
+    return strip_tail_junk(deduped)
 
 
 def build_markdown(meta: dict, paras: list) -> str:
@@ -351,6 +351,314 @@ def build_markdown(meta: dict, paras: list) -> str:
     fm.append("---")
     body = "\n\n".join(paras)
     return "\n".join(fm) + "\n\n" + body + "\n"
+
+
+# ---------------------------------------------------------------- 尾部残留清洗
+
+# 源站页面底部 UI（盐选站 / 语雀 / 盐神等）：
+#   编辑于 2022-04-01 18:52 · 禁止转载
+#   为你推荐热门书单 / 换一换 / 「xxx」高分代表作 / 包含…题材作品 / 82.8 万热度
+#   点击查看下一节 / 赞同 157 / 目录 / 15 评论 / 分享 / 页面异常
+#   拖拽到此处 / 图片将完成下载 / 由AIX智能下载器…Pro提供 / 沐雨阅文广告
+# 这些内容都追加在正文末尾，按「从尾部向前匹配连续垃圾块」的方式剥离。
+_TAIL_DATE_RE = re.compile(
+    r"^(?:编辑于|编辑到|编辑人于|偏辑于|发布于|发表于)\s*"
+    r"(?:\d{4}[-年]\d{1,2}[-月]\d{1,2}日?|\d{1,2}[-月]\d{1,2}日?|"
+    r"昨天|前天|今天|刚刚|\d+\s*(?:秒|分钟|小时|天|周|个?月|年)前)"
+    r"(?:\s*\d{1,2}[:：]\d{2}|\s*\d{3,4})?\s*[.。]?\s*(?:[·・•\-]\s*.*)?$"
+)
+_TAIL_HARD_RES = [
+    _TAIL_DATE_RE,
+    re.compile(r"^(?:编辑于|编辑到|编辑人于|偏辑于|发布于|发表于)\s*\d[\d\-:：\s]*$"),
+    re.compile(r"^.*[·・•\-]\s*禁止转载$"),
+    re.compile(r"^点击查看下[一⼀]节$"),
+    re.compile(r"^为你推荐热门书单$"),
+    re.compile(r"^换一换$"),
+    re.compile(r"^拖拽到此处$"),
+    re.compile(r"^图片将完.{0,3}下载$"),
+    re.compile(r"^由AIX.*Pro提供$"),
+    re.compile(r"^免费读书网站.*沐雨阅文.*$"),
+    re.compile(r"^小说之家为广大书友们提供.*分享给更多的书友们[！!]?$"),
+    re.compile(r"^扫码下载知乎APP\s*客户端$"),
+    re.compile(r"^您的会员即将到期$"),
+    re.compile(r"^还剩\s*\d+\s*天到期.*$"),
+    re.compile(r"^页面异常$"),
+    re.compile(r"^该盐选专栏共\s*\d+\s*章.*$"),
+    re.compile(r"^该(?:电子书|盐选专栏)共.*$"),
+    re.compile(r"^继续阅读下一篇[:：].*查看本专栏全部\s*\d+\s*篇$"),
+    re.compile(r"^.*查看全部评论.*$"),
+    re.compile(r"^.*已全部读完查看详情.*$"),
+    re.compile(r"^以上回答来自.*$"),
+    re.compile(r"^.*意犹未尽.*继续阅读.*$"),
+    re.compile(r"^会员专享.*$"),
+    re.compile(r"^予人玫瑰[，,]\s*手[留余]香$"),
+    re.compile(r"^还没有人赞赏.*$"),
+    re.compile(r"^.*快来当第一个赞赏的人吧.*$"),
+    re.compile(r"^_?请点击下方书籍卡片.*$"),
+    re.compile(r"^点击下方卡片[，,].*$"),
+    re.compile(r"^¥\s*\d+(?:\.\d+)?$"),
+    re.compile(r"^加载中[.…]*$"),
+    re.compile(r"^.*\d+\s*赞同\s*[·・]\s*\d+\s*评论文章$"),
+    re.compile(r"^推荐阅读查看更多\d+条评论.*$"),
+    re.compile(r"^赞同\s*\d+\s*条评论.*$"),
+    re.compile(r"^赞同\s*[\d.,]+\s*万?.*(?:条评论|收藏|喜欢|收起).*$"),
+    re.compile(r"^\d{4}-\d{2}-\d{2}\s*\d{1,2}:\d{2}:\d{2}评论.*$"),
+    # 知乎页面标题残留：问题 - xxx的回答 - 知乎
+    re.compile(r"^.*\s[-–—]\s.*的回答\s[-–—]\s知乎$"),
+]
+# 书单推荐卡片里的说明行（单独出现不足以判定，只用于允许块内通过）
+_TAIL_CARD_RES = [
+    re.compile(r"^「.*」.*(?:高分代表作|热门代表作|代表作)$"),
+    re.compile(r"^.*年度作者.*(?:热门代表作|代表作)$"),
+    re.compile(r"^包含.*题材作品$"),
+    re.compile(r"^\d+(?:\.\d+)?\s*万热度$"),
+    re.compile(r"^[\u4e00-\u9fa5A-Za-z]{1,8}\s*[·・]\s*[\u4e00-\u9fa5A-Za-z]{1,8}$"),
+    re.compile(r"^\d{1,3}$"),
+    re.compile(r"^\d+\.\d$"),
+]
+_TAIL_SOFT_RES = [
+    re.compile(r"^赞同(?:\s*\d+(?:\.\d+)?\s*万?)?$"),
+    re.compile(r"^目录(?:\s*\d+)?\s*评论(?:\s*分享)?$"),
+    re.compile(r"^\d+\s*评论\s*分享$"),
+    re.compile(r"^查看全部评论$"),
+    re.compile(r"^\d+\s*赞同\s*[·・]\s*\d+\s*评论$"),
+    re.compile(r"^目录$"),
+    re.compile(r"^赞赏$"),
+    re.compile(r"^(?:\d+\s*)?评论$"),
+    re.compile(r"^(?:\d+\s*)?分享$"),
+    re.compile(r"^立即续费$"),
+]
+# 语雀专栏导流块：来自「xx」专栏《…》/ 继续阅读下一篇 / 该盐选专栏共…
+_TAIL_YUQUE_BLOCK_RE = re.compile(
+    r"^(?:来自.*专栏《.*》|继续阅读下一篇[:：].*查看本专栏全部\s*\d+\s*篇|该盐选专栏共\s*\d+\s*章.*)$"
+)
+_YUQUE_START_RE = re.compile(r"^来自.*专栏《.*》$")
+# 多回答页面的结构标记：若出现在待删后缀中，说明后面还有真实回答，禁止整块截断
+_TAIL_CONTENT_MARK_RE = re.compile(
+    r"^(?:更多回答|\d[\d,]*\s*人赞同了该回答|展开阅读全文|创作声明|已?关注)$"
+)
+# 粘连在最后一段行内的 UI 残留（含零宽字符、加粗标记）
+_INLINE_TAIL_RE = re.compile(
+    r"(?:"
+    r"(?:编辑于|编辑到|编辑人于|偏辑于|发布于|发表于)\s*"
+    r"(?:\d{4}[-年]\d{1,2}[-月]\d{1,2}日?|\d{1,2}[-月]\d{1,2}日?)"
+    r"(?:\s*\d{1,2}[:：]\d{2}|\s*\d{3,4})?"
+    r"|真诚赞赏[，,]\s*手留余香"
+    r"|%?未读继续阅读盐选专栏"
+    r"|已全部读完查看详情"
+    r"|查看全部评论"
+    r"|点击查看下[一⼀]节"
+    r"|盐选专栏|电子书|讲书|杂志"
+    r"|\d+\s*条评论"
+    r"|赞同\s*\d+(?:\.\d+)?\s*万?"
+    r")"
+)
+_INLINE_TAIL_EVIDENCE_RE = re.compile(
+    r"禁止转载|IP\s*属地|赞同|条评论|分享|收藏|喜欢|收起|"
+    r"真诚赞赏|未读继续阅读|会员专享|加入书架|去查看|已全部读完|"
+    r"发布于\s*\d|编辑于\s*\d"
+)
+
+
+def _tail_plain(line: str) -> str:
+    """去掉零宽字符与 markdown 加粗标记，便于匹配源站 UI 文案。"""
+    s = ZERO_WIDTH_RE.sub("", str(line or ""))
+    s = s.replace("**", "").replace("__", "")
+    return s.strip()
+
+
+def strip_inline_tail(line: str) -> str:
+    """截掉最后一段末尾粘连的源站 UI（如「…安息了。编辑于 2022-…赞同 1362」）。"""
+    raw = ZERO_WIDTH_RE.sub("", str(line or ""))
+    plain = _tail_plain(raw)
+    for m in _INLINE_TAIL_RE.finditer(plain):
+        rest = plain[m.start():]
+        # 「盐选专栏 / 电子书 / 讲书 / 杂志」也可能是正文用词，须有 UI 证据才截断
+        if re.match(r"^(?:盐选专栏|电子书|讲书|杂志)", rest) \
+                and not _INLINE_TAIL_EVIDENCE_RE.search(rest):
+            continue
+        prefix = plain[:m.start()].rstrip(" \t\u3000.。，,;；")
+        return prefix
+    return line
+
+
+def _tail_marker_kind(line: str):
+    s = _tail_plain(line)
+    if not s:
+        return None
+    for r in _TAIL_HARD_RES:
+        if r.match(s):
+            return "hard"
+    for r in _TAIL_SOFT_RES:
+        if r.match(s):
+            return "soft"
+    for r in _TAIL_CARD_RES:
+        if r.match(s):
+            return "card"
+    return None
+
+
+def _tail_block_start(line: str) -> bool:
+    """明确的 UI 词（评论 / 目录 / 赞同 / 分享），可作为块起点。"""
+    s = _tail_plain(line)
+    return bool(re.match(
+        r"^(?:赞同(?:\s*\d+(?:\.\d+)?\s*万?)?|目录(?:\s*\d+)?\s*评论(?:\s*分享)?|"
+        r"\d+\s*评论\s*分享|目录|(?:\d+\s*)?评论|(?:\d+\s*)?分享)$", s))
+
+
+def _tail_junkish(line: str, prev: str = "") -> bool:
+    """垃圾块内的行：命中标记、短元数据行，或「点击查看下一节」后的标题行。
+
+    正文句（以 。」』… 结尾、以引号开头、过长）一律视为故事内容，
+    避免把多章节合并文章中「目录/评论」后的下一章正文误当尾部垃圾。
+    """
+    s = _tail_plain(line)
+    if not s:
+        return True
+    if _tail_marker_kind(s):
+        return True
+    if len(s) > 45:
+        return False
+    if re.search(r"[。」』…]$", s) or s.startswith(("「", "“")):
+        return False
+    if re.search(r"[！？!?]$", s):
+        # 下一节标题可能带问号/感叹号，但只在「点击查看下一节」正后方放行
+        return bool(re.match(r"^点击查看下[一⼀]节$", _tail_plain(prev)))
+    return True
+
+
+def find_tail_cut(lines: list) -> int:
+    """返回应从第几行（非空行序列）开始截断；无需截断返回 len(lines)。"""
+    n = len(lines)
+    if n == 0:
+        return 0
+    start = max(0, n - 28)
+
+    # 1) 语雀专栏导流块：块内可能夹带一行长摘要，后续紧跟日期行
+    def has_content_after(i: int) -> bool:
+        return any(_TAIL_CONTENT_MARK_RE.match(_tail_plain(lines[k])) for k in range(i, n))
+
+    for i in range(max(0, n - 16), n):
+        if _TAIL_YUQUE_BLOCK_RE.match(_tail_plain(lines[i])):
+            if (any(_TAIL_DATE_RE.match(_tail_plain(lines[k])) for k in range(i + 1, n))
+                    and not has_content_after(i)):
+                return i
+
+    def suffix_ok(i: int) -> bool:
+        for k in range(i, n):
+            if _TAIL_CONTENT_MARK_RE.match(_tail_plain(lines[k])):
+                return False
+            prev = lines[k - 1] if k > i else ""
+            if not _tail_junkish(lines[k], prev):
+                return False
+        return True
+
+    def pull_column_line(i: int) -> int:
+        # 「来自…专栏《…》」紧挨在导流块前，一并移除
+        if i > 0 and re.match(r"^来自.*专栏", _tail_plain(lines[i - 1])):
+            return i - 1
+        return i
+
+    # 2) 最早出现的硬标记（日期 / 点击查看下一节 / 书单 / 下载器水印…）
+    for i in range(start, n):
+        if _tail_marker_kind(lines[i]) == "hard" and suffix_ok(i):
+            return pull_column_line(i)
+
+    # 3) 仅有软标记的块（赞同 / 目录 / 评论 / 分享…）
+    #    需块内至少两个标记、或末尾仅 1-2 行、或紧跟「作者 等」卡片行，
+    #    以免把多章节正文中间的「目录 N 评论」分隔行当尾部。
+    for i in range(start, n):
+        if _tail_marker_kind(lines[i]) == "soft" and suffix_ok(i):
+            marks = sum(1 for k in range(i, n) if _tail_marker_kind(lines[k]))
+            has_card = bool(re.search(r"\s+等$", _tail_plain(lines[-1])))
+            if marks >= 2 or (n - i) <= 2 or has_card:
+                return i
+
+    # 4) 无 UI 标记的书单推荐卡片：…\n<书名>\n<作者> 等
+    #    「作者 等」几乎不会出现在正文结尾，作为强锚点；向前最多再吞一行书名/副标题。
+    last_plain = _tail_plain(lines[-1])
+    if (n >= 2 and len(last_plain) <= 24
+            and re.search(r"\s+等$", last_plain)
+            and _is_card_title(lines[-2])):
+        cut = n - 2
+        if cut >= 1 and _is_card_extra(lines[cut - 1]):
+            cut -= 1
+        return cut
+    return n
+
+
+_TAIL_END_MARK_RE = re.compile(
+    r"^[（(【\[]?\s*(?:全文完|全文完结|完结|完|THE\s*END|END|—+\s*end)\s*[。.!！]?[）)】\]]?$",
+    re.I,
+)
+_TAIL_META_PREFIX_RE = re.compile(
+    r"^(?:作者|作者署名|作者名|文|图|编辑|责编|来源|注|PS|P\.S|原标题|原文)",
+    re.I,
+)
+
+
+def _is_card_title(line: str) -> bool:
+    s = _tail_plain(line)
+    if not s or len(s) > 45:
+        return False
+    if _TAIL_END_MARK_RE.match(s):
+        return False
+    return not s.endswith(("。", "；", ";", "」", "』", "）", ")"))
+
+
+def _is_card_extra(line: str) -> bool:
+    """书单卡片第三行（副标题/标签），需比书名更短且不是正文句或作者行。"""
+    s = _tail_plain(line)
+    if not s or len(s) > 30:
+        return False
+    if _TAIL_END_MARK_RE.match(s) or _TAIL_META_PREFIX_RE.match(s):
+        return False
+    return not s.endswith(("。", "！", "？", "!", "?", "；", ";", "…", "」", "』", "）", ")"))
+
+
+def yuque_block_span(lines: list, i: int) -> int:
+    """lines[i] 起若是语雀专栏导流块，返回块结束下标（不含）；否则返回 i。
+
+    块结构：来自…专栏《…》/ 继续阅读下一篇…查看本专栏全部 N 篇 /
+    [一行长摘要] / 日期行 / 赞同…条评论… / 分享 等 UI 行。
+    用于多回答页面中间导流块的原地清除（不截断后续回答）。
+    """
+    n = len(lines)
+    if i >= n or not _YUQUE_START_RE.match(_tail_plain(lines[i])):
+        return i
+    j = i + 1
+    has_next = False
+    if j < n and re.match(r"^继续阅读下一篇[:：]", _tail_plain(lines[j])):
+        j += 1
+        has_next = True
+    elif j < n and _TAIL_YUQUE_BLOCK_RE.match(_tail_plain(lines[j])):
+        j += 1
+    if j < n and not _tail_marker_kind(lines[j]) and len(_tail_plain(lines[j])) > 30:
+        j += 1  # 导流摘要
+    saw_date = False
+    while j < n and _tail_marker_kind(lines[j]) in ("hard", "soft"):
+        if _TAIL_DATE_RE.match(_tail_plain(lines[j])):
+            saw_date = True
+        j += 1
+    # 至少要有「继续阅读下一篇」或日期行佐证，避免把正文里引用专栏名的一行当导流块
+    if not (has_next or saw_date):
+        return i
+    return j
+
+
+def strip_tail_junk(paras: list) -> list:
+    """清洗段落列表末尾的源站 UI 残留。"""
+    out = list(paras)
+    if out:
+        fixed = strip_inline_tail(str(out[-1]))
+        if fixed != str(out[-1]).strip():
+            if fixed:
+                out[-1] = fixed
+            else:
+                out.pop()
+    lines = [str(p).strip() for p in out if str(p).strip()]
+    cut = find_tail_cut(lines)
+    return out[:cut] if cut < len(out) else out
 
 
 def preview_of(paras: list, limit: int = 80) -> str:

@@ -95,7 +95,3 @@ How COVID-19 Affects the Brainjamanetwork.com/journals/jamapsychiatry/article-ab
 新冠病毒攻击大脑的靶点揭晓，对大脑结构功能产生全面影响_胶质_组织_星形
 
 部分知友**认为本文含焦量比较高**，毕竟疫情海啸已经袭来，故应一些知友的请求**制作了缓解焦虑、苟过疫情的攻略，欢迎查收！**
-
-Posibilitee：如何苟过疫情海啸？第一责任人防护攻略16 赞同 · 10 评论文章
-
-编辑于 2022-12-18 17:52・IP 属地上海
